@@ -291,7 +291,8 @@ try {
   assert.equal(await stops.evaluate((el) => document.activeElement === el), true)
   const ends = () => m4.locator('.terminal').evaluateAll((els) => els.map((el) => el.offsetTop))
   const beforeScroll = await ends()
-  await p.keyboard.press('End')
+  await stops.scrollIntoViewIfNeeded()
+  await stops.press('End')
   await p.waitForFunction(() => {
     const list = document.querySelector('#stops-M4')
     return list.scrollTop > 0 && list.scrollTop + list.clientHeight >= list.scrollHeight - 1
@@ -394,6 +395,18 @@ try {
   await p.reload()
   await ready('gtz99')
   assert.equal(await p.locator('#rail button').count(), 6)
+  // Follow shared links in an already open tab, including a change of filter.
+  for (const [id, filter] of [
+    ['gotha', '2024'],
+    ['ubl', 'line-M4'],
+    ['gt6o', 'line-M4'],
+    ['gtz99', 'line-M4'],
+  ]) {
+    await p.goto(`${server.resolvedUrls.local[0]}#${id}/${filter}`)
+    await p.waitForSelector(`#rail [data-car="${id}"][aria-pressed=true]`)
+    await ready(id)
+    assert.equal(await p.getAttribute('#groups [aria-pressed=true]', 'data-filter'), filter)
+  }
   await click('[data-line=M4]')
   assert.equal(await p.textContent('#line-M4 small'), '2013 route')
   await p.keyboard.press('Escape')
@@ -675,16 +688,21 @@ async function checkCamera(browser, url) {
   await page.waitForFunction(() => !viewer.pending)
   assert.ok(Math.abs((await state()).zoom - 2) < 0.03)
   assert.ok(await page.evaluate(() => !viewer.points.size && !viewer.motion))
+  // Keep the 270 ms focus move in progress even on software-rendered CI.
+  await page.clock.install({ time: new Date(0) })
+  await page.clock.pauseAt(new Date(1000))
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.evaluate(() => {
     viewer.preset()
     viewer.inspect(0, 0)
   })
-  await page.waitForFunction(() => viewer.focus && viewer.state.zoom > 1)
+  await page.clock.runFor(64)
+  assert.ok(await page.evaluate(() => viewer.focus && viewer.state.zoom > 1))
   await page.mouse.move(195, 405)
   await page.mouse.down()
   assert.ok(await page.evaluate(() => !viewer.focus))
   await page.mouse.up()
+  await page.clock.resume()
   // Corrupt gzip must use the normal editable file. Cancelling a selection
   // must not request the larger file.
   const requests = []

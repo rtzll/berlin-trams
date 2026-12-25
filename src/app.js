@@ -22,12 +22,9 @@ const paint = () =>
   })
 const number = (n) => String(n).padStart(2, '0')
 const title = (c) => c.code + (c.variant ? ` · ${c.variant.slice(-2)}` : '')
-const [initial, group] = location.hash.slice(1).split('/')
 const rail = $('#rail'),
   stage = $('.stage')
-let filter = group && selection(group).length ? group : 'all'
-let list = selection(filter)
-let car = list.find((c) => c.id === initial) || list[0]
+let filter, list, car
 let view,
   transfer,
   serial = 0
@@ -308,6 +305,14 @@ document.addEventListener('keydown', (e) => {
     if (!document.body.classList.toggle('expanded')) highlight()
   }
 })
+function openLink() {
+  const [id, group] = location.hash.slice(1).split('/')
+  $(':popover-open')?.hidePopover()
+  filter = group && selection(group).length ? group : 'all'
+  list = selection(filter)
+  strip()
+  select(list.find((c) => c.id === id) || list[0])
+}
 window.addEventListener('resize', highlight)
-strip()
-select(car)
+window.addEventListener('hashchange', openLink)
+openLink()
