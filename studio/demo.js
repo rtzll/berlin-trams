@@ -24,7 +24,7 @@ try {
     const response = await route.fetch()
     await route.fulfill({ response, body: (await response.text()) + '\nwindow.camera = () => view' })
   })
-  await page.goto(server.resolvedUrls.local[0] + '#ubl/line-M4')
+  await page.goto(server.resolvedUrls.local[0] + 'urbanliner?line=M4')
   await page.waitForSelector('.stage.rendered:not(.loading)')
   await page.evaluate(async () => {
     await document.fonts.ready

@@ -3,8 +3,9 @@ import { readFile, stat } from 'node:fs/promises'
 import { gunzipSync, zstdDecompressSync } from 'node:zlib'
 import { chromium } from 'playwright'
 import { validateBytes } from 'gltf-validator'
-import { createServer } from 'vite'
+import { build, createServer } from 'vite'
 import { selection, cars, history, lines } from '../src/fleet.js'
+import { readLink, tramPath, reviewPath } from '../src/links.js'
 import { routeFor } from '../src/routes.js'
 import { layout } from './layout.js'
 import { prepareFleet } from './build.js'
@@ -56,10 +57,58 @@ for (const library of ['three', 'lucide', '@fontsource-variable/inter']) {
   const license = await readFile(`node_modules/${library}/LICENSE`, 'utf8')
   assert.ok(notice.includes(license.trim()), `Update ${library} in NOTICE.txt`)
 }
-const card = await readFile('public/og.png')
-assert.deepEqual([card.readUInt32BE(16), card.readUInt32BE(20)], [1280, 640])
-assert.ok(card.length < 1_000_000)
+function checkImage(card) {
+  assert.deepEqual([card.readUInt32BE(16), card.readUInt32BE(20)], [1280, 640])
+  assert.ok(card.length < 1_000_000)
+}
+checkImage(await readFile('public/og.png'))
+
+async function checkLinks() {
+  const site = 'https://tram.christianrotzoll.com'
+  assert.equal(tramPath('ubl', 'line-M4'), '/urbanliner?line=M4')
+  assert.equal(tramPath('gt6o', 'line-M4'), '/gt6o?line=M4')
+  assert.equal(tramPath('f8z', 'model-flex'), '/f8z?model=flexity')
+  assert.equal(tramPath('gotha', 'Archive'), '/gotha?fleet=archive')
+  assert.equal(tramPath('f6e', '2011'), '/f6e?year=2011')
+  assert.equal(readLink(new URL('/urbanliner?year=1997', site)).filter, 'all')
+  // Inspect the built HTML before any viewer JavaScript can run.
+  const { output } = await build({ logLevel: 'silent', build: { write: false } })
+  const files = new Map(output.map((file) => ['/' + file.fileName, file.source]))
+  const cards = []
+  for (const car of cars) {
+    const path = tramPath(car.id)
+    const image = `/og${path}.png`
+    const card = Buffer.from(files.get(image))
+    checkImage(card)
+    assert.ok(!cards.some((other) => card.equals(other)), `Duplicate preview: ${image}`)
+    cards.push(card)
+    for (const page of [path, reviewPath(car.id)]) {
+      const html = files.get(`${page}.html`)
+      assert.ok(html.includes(`rel="canonical" href="${site}${page}"`))
+      assert.ok(html.includes(`property="og:url" content="${site}${page}"`))
+      for (const tag of ['property="og:image"', 'name="twitter:image"'])
+        assert.ok(html.includes(`${tag} content="${site}${image}"`), page)
+      for (const tag of ['og:title', 'twitter:title', 'og:image:alt', 'twitter:image:alt'])
+        assert.match(html, new RegExp(`"${tag}"\\s+content="[^"]*${car.number}`), page)
+    }
+    const filters = [
+      'all',
+      car.group,
+      `model-${car.family}`,
+      ...car.lines.map((line) => `line-${line}`),
+      ...history.filter(([year]) => selection(year).includes(car)).map(([year]) => String(year)),
+    ]
+    for (const filter of filters) {
+      const link = new URL(tramPath(car.id, filter), site)
+      assert.equal(link.pathname, path)
+      assert.deepEqual(readLink(link), { car, filter })
+      assert.deepEqual(readLink(new URL(`/#${car.id}/${filter}`, site)), { car, filter })
+    }
+  }
+  console.log(`Checked ${cards.length} distinct social images, static metadata and filter URLs.`)
+}
 await prepareFleet()
+await checkLinks()
 let totalWeb = 0,
   totalEditable = 0
 for (const car of cars) {
@@ -203,11 +252,13 @@ try {
   })
   p.setDefaultTimeout(12000)
   const click = (selector) => p.locator(selector).click()
-  const checkCard = async () => {
+  const checkCard = async (id, review = false) => {
     const url = await p.getAttribute('link[rel=canonical]', 'href')
     assert.equal(await p.getAttribute('meta[property="og:url"]', 'content'), url)
     assert.equal(new URL(url).protocol, 'https:')
-    const image = new URL('/og.png', url).href
+    const path = id ? tramPath(id) : ''
+    assert.equal(new URL(url).pathname, review ? `/review${path}` : path || '/')
+    const image = new URL(`/og${path}.png`, url).href
     for (const tag of ['property="og:image"', 'name="twitter:image"'])
       assert.equal(await p.getAttribute(`meta[${tag}]`, 'content'), image)
   }
@@ -254,6 +305,13 @@ try {
   assert.equal(await p.locator('#heading .lucide-chevron-down, header a:visible').count(), 0)
   assert.equal(await p.locator('#heading .lucide-info').count(), 1)
   assert.equal(await p.locator('text=Where to see it').count(), 0)
+  await p.goto(server.resolvedUrls.local[0] + '#ubl/line-M4')
+  await p.waitForURL('**/urbanliner?line=M4')
+  await ready('ubl')
+  await checkCard('ubl')
+  await p.goBack()
+  await ready('f8z')
+  await checkCard()
   await p.locator('#heading').focus()
   await p.keyboard.press('Enter')
   assert.equal(await p.locator('#details:popover-open').count(), 1)
@@ -393,11 +451,11 @@ try {
   assert.deepEqual(await railIds(), ['f8z', 'gt6u', 'ubl', 'gt6o', 'gtn', 'gtz99'])
   assert.equal(await p.locator('#rail small').count(), 2)
   assert.equal(await p.locator('.step:visible').count(), 0)
-  assert.equal(new URL(p.url()).hash, '#gtz99/line-M4')
+  assert.equal(p.url(), server.resolvedUrls.local[0] + 'gt6z-99?line=M4')
   await p.reload()
   await ready('gtz99')
   assert.equal(await p.locator('#rail button').count(), 6)
-  // Follow shared links in an already open tab, including a change of filter.
+  // Previously shared fragments still open the same tram and upgrade the address.
   for (const [id, filter] of [
     ['gotha', '2024'],
     ['ubl', 'line-M4'],
@@ -408,12 +466,16 @@ try {
     await p.waitForSelector(`#rail [data-car="${id}"][aria-pressed=true]`)
     await ready(id)
     assert.equal(await p.getAttribute('#groups [aria-pressed=true]', 'data-filter'), filter)
+    assert.equal(p.url(), new URL(tramPath(id, filter), server.resolvedUrls.local[0]).href)
+    await checkCard(id)
   }
   await click('[data-line=M4]')
   assert.equal(await p.textContent('#line-M4 small'), '2013 route')
   await p.keyboard.press('Escape')
   await p.keyboard.press('ArrowRight')
   await ready('f8z')
+  assert.equal(p.url(), server.resolvedUrls.local[0] + 'f8z?line=M4')
+  await checkCard('f8z')
   await p.setViewportSize({ width: 820, height: 1180 })
   await checkHeader()
   await p.waitForSelector('#next:visible')
@@ -424,6 +486,7 @@ try {
   assert.equal(await p.locator('#rail small').textContent(), 'Archive')
   await pick('model', 'model-flex')
   await ready('f8z')
+  assert.equal(p.url(), server.resolvedUrls.local[0] + 'f8z?model=flexity')
   assert.equal(await p.textContent('#filter span'), 'Flexity Berlin')
   assert.deepEqual(await railIds(), ['f8z', 'f6z', 'f8e', 'f6e'])
   assert.equal(
@@ -506,8 +569,11 @@ try {
   console.log(
     'Checked all 18 trams and 47 line badges, branches, scrolling, camera interaction, filters, keyboard navigation and narrow viewports.',
   )
-  await p.goto(server.resolvedUrls.local[0] + 'review.html#gotha/nose')
-  await checkCard()
+  await p.goto(server.resolvedUrls.local[0] + 'review')
+  await checkCard(null, true)
+  await p.goto(server.resolvedUrls.local[0] + 'review#gotha/nose')
+  await p.waitForURL('**/review/gotha?view=nose')
+  await checkCard('gotha', true)
   const checkReview = async (id, view) => {
     const url = `${id}-${view}.webp`
     await p.waitForFunction(
@@ -525,10 +591,11 @@ try {
     assert.equal(pair.length, 2)
     assert.deepEqual(pair[0].size, pair[1].size)
     for (const [i, run] of ['before', 'after'].entries()) {
-      assert.equal(pair[i].src, `./review/${run}/${url}`)
+      assert.equal(pair[i].src, `/review/${run}/${url}`)
       assert.equal(pair[i].fullSize, pair[i].src)
     }
-    assert.equal(await p.getAttribute('#open', 'href'), `./#${id}`)
+    assert.equal(await p.getAttribute('#open', 'href'), tramPath(id))
+    assert.equal(p.url(), new URL(reviewPath(id, view), server.resolvedUrls.local[0]).href)
     assert.equal(await p.getAttribute('nav [aria-current=true]', 'data-id'), id)
     assert.equal(await p.getAttribute('#views [aria-pressed=true]', 'data-angle'), view)
     assert.equal(await overflow(), false)
@@ -536,6 +603,9 @@ try {
   await checkReview('gotha', 'nose')
   await p.selectOption('select', 'mgt')
   await checkReview('mgt', 'nose')
+  await p.reload()
+  await checkReview('mgt', 'nose')
+  await checkCard('mgt', true)
   await p.setViewportSize({ width: 1366, height: 810 })
   assert.equal(await p.locator('nav a').count(), cars.length)
   for (const { id, number } of cars) {

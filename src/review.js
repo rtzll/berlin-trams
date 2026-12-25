@@ -1,4 +1,5 @@
 import { cars } from './fleet.js'
+import { readLink, reviewPath, tramPath, updateMetadata } from './links.js'
 import ratings from './ratings.json'
 
 const views = { cab: 'Cab', end: 'Other end', side: 'Doors', roof: 'Roof', nose: 'Nose' }
@@ -17,6 +18,11 @@ for (const id of ids) {
   const [before, , after] = ratings[id]
   const row = document.createElement('a')
   row.dataset.id = id
+  row.onclick = (event) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
+    navigate(row.href)
+  }
   row.innerHTML = `<span>${label} <small>${number}</small></span><span>${score(before)}</span><strong>${score(after)}</strong>`
   nav.append(row)
   select.add(new Option(`${label} ${number}  ·  ${score(before)} → ${score(after)}`, id))
@@ -25,25 +31,29 @@ for (const [key, name] of Object.entries(views)) {
   const button = document.createElement('button')
   button.textContent = name
   button.dataset.angle = key
-  button.onclick = () => {
-    location.hash = `${select.value}/${key}`
-  }
+  button.onclick = () => navigate(reviewPath(select.value, key))
   angles.append(button)
 }
-select.onchange = () => {
-  location.hash = nav.querySelector(`[data-id="${select.value}"]`).hash
+select.onchange = () => navigate(nav.querySelector(`[data-id="${select.value}"]`).href)
+
+function navigate(url) {
+  if (new URL(url, location.href).href === location.href) return
+  history.pushState(null, '', url)
+  show()
 }
 
 function show() {
-  const [car, angle] = location.hash.slice(1).split('/')
-  const id = ids.includes(car) ? car : ids[0]
+  const { car, angle } = readLink(new URL(location.href), true)
+  const id = car?.id || ids[0]
   const view = Object.hasOwn(views, angle) ? angle : 'cab'
+  if (car && location.hash) history.replaceState(null, '', reviewPath(id, view))
+  updateMetadata(car, true)
   comparison.dataset.view = view
   const { code, number, name, variant } = vehicles.get(id)
   const [before, critique, after, changes, remaining] = ratings[id]
   select.value = id
   for (const row of nav.children) {
-    row.href = `#${row.dataset.id}/${view}`
+    row.href = reviewPath(row.dataset.id, view)
     row.setAttribute('aria-current', String(row.dataset.id === id))
   }
   for (const button of angles.children)
@@ -51,10 +61,10 @@ function show() {
   const title = [name, ...(name.includes(code) ? [] : [code]), variant].filter(Boolean).join(' · ')
   document.title = `${code} ${number} · ${views[view]} · Berlin Tram Archive`
   document.querySelector('h1').innerHTML = `${title} <mark>${number}</mark>`
-  document.querySelector('#open').href = `./#${id}`
+  document.querySelector('#open').href = tramPath(id)
   document.querySelector('#remaining span').textContent = remaining
   document.querySelectorAll('figure').forEach((figure, i) => {
-    const url = `./review/${i ? 'after' : 'before'}/${id}-${view}.webp`
+    const url = `/review/${i ? 'after' : 'before'}/${id}-${view}.webp`
     const img = figure.querySelector('img')
     img.src = url
     img.alt = `${code} ${number}, ${views[view].toLowerCase()}, ${i ? 'after' : 'before'} revision`
@@ -63,5 +73,5 @@ function show() {
     figure.querySelector('p').textContent = i ? changes : critique
   })
 }
-window.addEventListener('hashchange', show)
+window.addEventListener('popstate', show)
 show()

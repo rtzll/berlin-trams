@@ -9,6 +9,7 @@ import {
   Check,
 } from 'lucide'
 import { selection, history as snapshots } from './fleet.js'
+import { readLink, tramPath, updateMetadata } from './links.js'
 import { setupPicker } from './picker.js'
 import { routeFor } from './routes.js'
 import { fetchModel } from './model.js'
@@ -215,7 +216,7 @@ function describe(c) {
   paint()
 }
 
-async function select(c, reset = false) {
+async function select(c, { reset = false, home = false } = {}) {
   const ticket = ++serial
   transfer?.abort()
   view?.stop()
@@ -223,8 +224,8 @@ async function select(c, reset = false) {
   const { signal } = transfer
   const bytes = view?.cache.has(c.id) ? undefined : fetchModel(c.id, signal)
   car = c
-  if (c !== list[0] || filter !== 'all' || location.hash)
-    history.replaceState(null, '', '#' + c.id + (filter === 'all' ? '' : '/' + filter))
+  if (!home) history.replaceState(null, '', tramPath(c.id, filter))
+  updateMetadata(home ? null : c)
   describe(c)
   // Keep the last rendered frame during swaps so the camera never cuts
   // from a close-up to a loading still and back.
@@ -265,11 +266,10 @@ $('#prev').onclick = () => switchBy(-1)
 $('#next').onclick = () => switchBy(1)
 rail.addEventListener('click', (e) => {
   const target = e.target.closest('[data-car]')
-  if (target)
-    select(
-      list.find((c) => c.id === target.dataset.car),
-      car.id === target.dataset.car,
-    )
+  if (target) {
+    const next = list.find((c) => c.id === target.dataset.car)
+    select(next, { reset: car === next })
+  }
 })
 rail.addEventListener(
   'wheel',
@@ -306,13 +306,14 @@ document.addEventListener('keydown', (e) => {
   }
 })
 function openLink() {
-  const [id, group] = location.hash.slice(1).split('/')
+  const link = readLink(new URL(location.href))
   $(':popover-open')?.hidePopover()
-  filter = group && selection(group).length ? group : 'all'
+  filter = link.filter
   list = selection(filter)
   strip()
-  select(list.find((c) => c.id === id) || list[0])
+  select(link.car || list[0], { home: !link.car })
 }
 window.addEventListener('resize', highlight)
-window.addEventListener('hashchange', openLink)
+// Back and Forward can cross an upgraded legacy fragment with no hash left.
+window.addEventListener('popstate', openLink)
 openLink()

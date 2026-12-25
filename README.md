@@ -6,7 +6,7 @@
 
 [Explore the archive](https://tram.christianrotzoll.com/) · [Watch the 8-second demo](docs/demo.mp4) · [Open the Blender project](blender/Berlin%20Tram%20Archive.blend) · [Run locally](#run-locally)
 
-Start with [the Urbanliner on the M4](https://tram.christianrotzoll.com/#ubl/line-M4). Double-click the windscreen, then choose **GT6O** below. Watch the Urbanliner’s swept silver lights give way to round lamps in black frames. Zoom out and count the sections: nine on the Urbanliner, three on the GT6O.
+Start with [the Urbanliner on the M4](https://tram.christianrotzoll.com/urbanliner?line=M4). Double-click the windscreen, then choose **GT6O** below. Watch the Urbanliner’s swept silver lights give way to round lamps in black frames. Zoom out and count the sections: nine on the Urbanliner, three on the GT6O.
 
 ## Explore
 
@@ -22,7 +22,9 @@ Start with [the Urbanliner on the M4](https://tram.christianrotzoll.com/#ubl/lin
 
 Press **F** to hide the controls, **+** and **−** to zoom, or **Shift** and the arrow keys to rotate when the viewer has focus.
 
-Try [the first four Flexity types in 2011](https://tram.christianrotzoll.com/#f6e/2011) or [a Gotha on line 87 in 2024](https://tram.christianrotzoll.com/#gotha/2024). The six years are snapshots of vehicle types in service. Each model keeps its own destination sign. Outlined badges mark earlier services, and each historical route gives the year of its stop list. For travel, check [BVG](https://www.bvg.de/de/verbindungen/linienuebersicht) or [SRS](https://www.srs-tram.de/368.html).
+Try [the first four Flexity types in 2011](https://tram.christianrotzoll.com/f6e?year=2011) or [a Gotha on line 87 in 2024](https://tram.christianrotzoll.com/gotha?year=2024). The six years are snapshots of vehicle types in service. Each model keeps its own destination sign. Outlined badges mark earlier services, and each historical route gives the year of its stop list. For travel, check [BVG](https://www.bvg.de/de/verbindungen/linienuebersicht) or [SRS](https://www.srs-tram.de/368.html).
+
+**Sharing a tram:** Copy the address after choosing a vehicle. The path selects the tram, and the optional `line`, `year`, `model` or `fleet` parameter restores the picker. For example, [GT6O on the M4](https://tram.christianrotzoll.com/gt6o?line=M4) and [GT6O in the GT6N family](https://tram.christianrotzoll.com/gt6o?model=gt6n) show the same tram with different neighbours. Both links preview car 1201. Older links such as `/#ubl/line-M4` update when opened.
 
 ## How the trams were built
 
@@ -30,7 +32,7 @@ The starting point for the Flexity was [a 2008 Bombardier drawing](docs/notes/fl
 
 JavaScript builds the shells, joints, doors and interiors in metres. Published measurements set the main dimensions. Photographs and footage helped place the windows, lights and roof equipment. Some shapes, fittings and seat layouts are estimates. The [fleet guide](docs/fleet-guide.md) and [source notes](REFERENCES.md) explain the evidence for each tram.
 
-The [before-and-after viewer](https://tram.christianrotzoll.com/review#gotha/cab) records the first round of changes from five matching angles per car. **View in 3D** opens the latest version. The ratings describe visible finish; dimensions and mechanical clearances need separate verification.
+The [before-and-after viewer](https://tram.christianrotzoll.com/review/gotha) records the first round of changes from five matching angles per car. **View in 3D** opens the latest version. The ratings describe visible finish; dimensions and mechanical clearances need separate verification.
 
 ## Edit in Blender
 
@@ -80,6 +82,8 @@ Append vehicle IDs to build a subset. The script imports the GLBs, adds the stud
 ## Deployment
 
 Cloudflare Workers Builds watches `main` on GitHub. Each push runs `npm run build` and `npm run deploy` from the repository root. Cloudflare serves only `dist/` at [tram.christianrotzoll.com](https://tram.christianrotzoll.com/). GitHub Actions runs the tests separately.
+
+The build generates one 1280 × 640 social image per tram from the large loading previews. Each tram and its comparison page include the preview metadata in the HTML, so link previews work without JavaScript. The homepage and review index keep the archive cover.
 
 To host a fork, change the Worker name and domain in [cloudflare.config.ts](cloudflare.config.ts) and update the site URLs in the HTML, documentation, [notices](public/NOTICE.txt) and [model attribution](studio/mesh.js). Run `npm run build` and `npm run deploy -- --dry-run` to check the deployment locally.
 
