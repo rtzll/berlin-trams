@@ -20,6 +20,8 @@ Start with [the Urbanliner on the M4](https://tram.christianrotzoll.com/urbanlin
 | Select a red badge                        | See the termini. Expand the stop count to see the route between them. M1 and M4 have two starting points. |
 | Choose **All trams**                      | Browse by line, model family, year or fleet. Copy the URL to share the tram and filter.                   |
 
+On a touchscreen, drag with one finger to rotate the tram at a steady scale. If the ends go off screen, move two fingers in parallel to pan along the tram or pinch inward to see the whole vehicle.
+
 Press **F** to hide the controls, **+** and **−** to zoom, or **Shift** and the arrow keys to rotate when the viewer has focus.
 
 Try [the first four Flexity types in 2011](https://tram.christianrotzoll.com/f6e?year=2011) or [a Gotha on line 87 in 2024](https://tram.christianrotzoll.com/gotha?year=2024). The six years are snapshots of vehicle types in service. Each model keeps its own destination sign. Outlined badges mark earlier services, and each historical route gives the year of its stop list. For travel, check [BVG](https://www.bvg.de/de/verbindungen/linienuebersicht) or [SRS](https://www.srs-tram.de/368.html).

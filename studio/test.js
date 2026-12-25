@@ -776,9 +776,42 @@ async function checkCamera(browser, url) {
   await twice(600, 195, 405)
   assert.equal((await state()).zoom, 1)
   const fingers = (...xs) => xs.map((x, id) => ({ x, y: 405, id }))
-  await touch(1200, 'touchStart', fingers(145, 245))
-  await touch(1280, 'touchMove', fingers(95, 295))
-  await touch(1360, 'touchEnd')
+  // The lens used to change dramatically as a long tram turned end-on,
+  // even though the user zoom stayed at 1.
+  const lens = async () => {
+    await page.waitForFunction(() => !viewer.pending)
+    return page.evaluate(() => viewer.camera.zoom)
+  }
+  const initial = await lens()
+  const yaw = (await state()).yaw
+  await touch(1100, 'touchStart', fingers(120))
+  for (const [i, x] of [152, 185, 265, 36].entries()) {
+    await touch(1180 + 80 * i, 'touchMove', fingers(x))
+    assert.equal(await lens(), initial)
+  }
+  await touch(1460, 'touchEnd')
+  assert.notEqual((await state()).yaw, yaw)
+  // The sides can now reach outside the screen. Pan along the tram at
+  // constant scale, then pinch in far enough to see the whole length.
+  await touch(1500, 'touchStart', fingers(95, 295))
+  await touch(1580, 'touchMove', fingers(135, 335))
+  assert.equal(await lens(), initial)
+  assert.ok(Math.abs((await state()).dx * 390 - 40) < 1)
+  await touch(1660, 'touchMove', fingers(175, 215))
+  await touch(1740, 'touchEnd')
+  assert.ok((await lens()) < initial)
+  assert.ok(Math.abs((await state()).dx) < 0.001)
+  assert.ok(await page.evaluate(() => cab()[0] > 0 && cab()[0] < viewer.width))
+  await page.evaluate(() => viewer.preset())
+  // Browsers report the two pointers separately. Translating both fingers
+  // at minimum zoom must not turn a temporary change in distance into a pinch.
+  await touch(1800, 'touchStart', fingers(145, 245))
+  await touch(1880, 'touchMove', fingers(200, 300))
+  await touch(1960, 'touchMove', fingers(145, 245))
+  assert.equal(await lens(), initial)
+  await touch(2040, 'touchMove', fingers(170, 220))
+  await touch(2120, 'touchMove', fingers(95, 295))
+  await touch(2200, 'touchEnd')
   await page.waitForFunction(() => !viewer.pending)
   assert.ok(Math.abs((await state()).zoom - 2) < 0.03)
   assert.ok(await page.evaluate(() => !viewer.points.size && !viewer.motion))
@@ -817,5 +850,5 @@ async function checkCamera(browser, url) {
   assert.deepEqual(requests, ['/models/gamma.glb'])
   assert.deepEqual(errors, [])
   await page.close()
-  console.log('Checked detail focus, vehicle comparison, touch zoom, interruption and loading fallback.')
+  console.log('Checked detail focus, comparison, touch rotation, pan, pinch, interruption and fallback.')
 }

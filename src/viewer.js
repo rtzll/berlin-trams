@@ -274,6 +274,8 @@ export class Viewer {
     this.width = clientWidth
     this.height = clientHeight
     if (!this.height || !this.width) return
+    this.orbitFactor = null
+    this.state.zoom = Math.max(1, this.state.zoom)
     this.renderer.setSize(this.width, this.height, false)
     this.camera.aspect = this.width / this.height
     this.draw(target)
@@ -375,7 +377,8 @@ export class Viewer {
     this.state = { yaw, pitch, zoom: 1, dx: 0, dy: 0, walk: 0.066 }
     this.explored = !!previous
     if (previous) Object.assign(this.state, { yaw: previous.yaw, pitch: previous.pitch })
-    this.tap = null
+    this.orbitFactor = null
+    this.touch = this.tap = this.pinch = null
     this.points.clear()
     this.glass = new Set()
     this.current.traverse((o) => {
@@ -471,8 +474,7 @@ export class Viewer {
       c.fov = clamp(84 / Math.sqrt(c.aspect), 56, 92)
       c.updateProjectionMatrix()
     } else {
-      // Refit projected corners on every orbit. Maintaining constant visual
-      // size makes the ends inspectable even on a 50 m vehicle.
+      // Measure the full tram at this angle, including its roof equipment.
       const h = car.length * 0.5,
         w = car.width * 0.5
       const dist = Math.max(16, car.length * 0.968)
@@ -509,21 +511,25 @@ export class Viewer {
       const wide = this.width > 720
       const maxW = this.thumbnail ? 0.98 : wide ? 0.864 : 0.947
       const maxH = this.thumbnail ? 0.98 : this.mode === 'orbit' ? 0.89 : 0.91
-      const factor = Math.min((2 * maxW) / (x1 - x0), (2 * maxH) / (y1 - y0))
-      this.factor = factor
+      const fit = Math.min((2 * maxW) / (x1 - x0), (2 * maxH) / (y1 - y0))
+      // A touch orbit keeps the lens fixed. A long tram can now extend
+      // past the edges, so allow a pinch back out to the full side view.
+      this.factor = this.orbitFactor ?? fit
+      this.minZoom = Math.min(1, fit / this.factor)
       if (target) {
         const home = this.framePoint(target, (x0 + x1) / 4, -(y0 + y1) / 4)
         Object.assign(s, home)
       }
-      c.zoom = factor * s.zoom
+      c.zoom = this.factor * s.zoom
       // The projected train can run diagonally across several screens.
       // Keep the focus inside its silhouette when panning past a corner.
-      const max = (s.zoom - 1) * 0.94
+      const coverage = s.zoom / this.minZoom
+      const max = Math.max(0, coverage - 1) * 0.94
       const maxX = Math.min(max, (x1 - x0) * c.zoom * 0.25)
       const maxY = Math.min(max, (y1 - y0) * c.zoom * 0.25)
       s.dx = clamp(s.dx, -maxX, maxX)
       s.dy = clamp(s.dy, -maxY, maxY)
-      if (s.zoom > 1.04) this.framing.limitPan(c, s, (x0 + x1) / 4, -(y0 + y1) / 4)
+      if (coverage > 1.04) this.framing.limitPan(c, s, (x0 + x1) / 4, -(y0 + y1) / 4)
       const xShift = (x0 + x1) * c.zoom * 0.25 - s.dx
       const yShift = -(y0 + y1) * c.zoom * 0.25 - s.dy + (this.thumbnail ? 0 : 0.012)
       c.setViewOffset(
@@ -554,7 +560,7 @@ export class Viewer {
     const p = point.clone().project(this.camera)
     const depth = -point.clone().applyMatrix4(this.camera.matrixWorldInverse).z
     const scale = (2 * depth) / (this.camera.projectionMatrix.elements[5] * span)
-    const zoom = clamp((scale * this.camera.zoom) / this.factor, 1, 14)
+    const zoom = clamp((scale * this.camera.zoom) / this.factor, this.minZoom, 14)
     const k = zoom * this.factor
     return { zoom, dx: (centerX - p.x / 2) * k, dy: (centerY + p.y / 2) * k + 0.012 }
   }
@@ -563,7 +569,7 @@ export class Viewer {
     this.stop()
     if (this.pending) this.draw()
     const s = this.state
-    let to = { zoom: 1, dx: 0, dy: 0 }
+    let to = { zoom: this.minZoom, dx: 0, dy: 0 }
     if (s.zoom < 1.3) {
       const hit = this.pick(x, y, 9)
       // Frame about two metres at the selected depth, even at the far end
@@ -587,18 +593,18 @@ export class Viewer {
       this.start()
     }
   }
-  zoom(amount, x = 0, y = 0, defer = false) {
+  zoom(amount, x = 0, y = 0, defer = false, from = this.state) {
     if (!this.current) return
     this.stop()
     this.explored = true
     const s = this.state
     if (this.mode === 'inside') {
-      s.walk = clamp(s.walk + Math.log(amount) * 0.21, 0.002, 0.998)
+      s.walk = clamp(from.walk + Math.log(amount) * 0.21, 0.002, 0.998)
     } else {
-      const n = clamp(s.zoom * amount, 1, 14),
-        k = n / s.zoom
-      s.dx = x + (s.dx - x) * k
-      s.dy = y + (s.dy - y - 0.012) * k + 0.012
+      const n = clamp(from.zoom * amount, Math.min(from.zoom, this.minZoom), 14),
+        k = n / from.zoom
+      s.dx = x + (from.dx - (from.startX ?? x)) * k
+      s.dy = y + (from.dy - (from.startY ?? y) - 0.012) * k + 0.012
       s.zoom = n
     }
     if (defer) this.invalidate()
@@ -615,8 +621,8 @@ export class Viewer {
     }
     const rate =
       ((this.mode === 'inside' ? -1 : 1) * tau) /
-      Math.max(700, this.width * 1.27) /
-      Math.pow(s.zoom, 0.22)
+      Math.max(this.orbitFactor ? 1200 : 700, this.width * 1.27) /
+      Math.pow(Math.max(1, s.zoom), 0.22)
     s.yaw -= x * rate
     s.pitch = clamp(s.pitch + y * rate, this.mode === 'inside' ? -1.42 : 0.003, 1.569)
   }
@@ -660,6 +666,12 @@ export class Viewer {
       points.set(e.pointerId, new T.Vector2(e.clientX, e.clientY))
       this.touch = points.size === 1 && e.pointerType === 'touch' ? e : null
       if (!this.touch) this.tap = null
+      if (points.size === 2) {
+        // The two pointer moves arrive separately. Measure from the start
+        // so an intermediate, clamped pinch can't change a parallel pan.
+        const [startX, startY] = midpoint()
+        this.pinch = { ...this.state, startX, startY, span: Math.max(span(), 1) }
+      }
       this.time = e.timeStamp
       this.velocity = null
       this.pan = false
@@ -671,17 +683,14 @@ export class Viewer {
         if (Math.hypot(e.clientX - this.touch.clientX, e.clientY - this.touch.clientY) < 5) return
         this.touch = this.tap = null
       }
-      const delta = new T.Vector2(e.clientX, e.clientY).sub(a)
-      const old = points.size === 2 ? span() : 0
-      a.set(e.clientX, e.clientY)
-      if (points.size === 2) {
-        if (!old) return
-        this.time = e.timeStamp
-        this.state.dx += delta.x / (2 * this.width)
-        this.state.dy += delta.y / (2 * this.height)
-        this.zoom(Math.max(span(), 1) / old, ...midpoint(), true)
+      if (this.pinch) {
+        a.set(e.clientX, e.clientY)
+        // Lifting one finger a little earlier must not flick the camera.
+        if (points.size === 2) this.zoom(span() / this.pinch.span, ...midpoint(), true, this.pinch)
         return
       }
+      const delta = new T.Vector2(e.clientX, e.clientY).sub(a)
+      a.set(e.clientX, e.clientY)
       const pan =
         this.mode !== 'inside' &&
         (e.buttons === 2 || e.shiftKey || (this.state.zoom > 1.04 && !e.altKey))
@@ -691,7 +700,10 @@ export class Viewer {
         this.pivot = null
         this.state.dx += delta.x / this.width
         this.state.dy += delta.y / this.height
-      } else this.turn(delta.x, delta.y)
+      } else {
+        if (e.pointerType === 'touch' && this.mode !== 'inside') this.orbitFactor ??= this.factor
+        this.turn(delta.x, delta.y)
+      }
       if (!reduced.matches && (!pan || e.pointerType === 'touch')) {
         const elapsed = Math.max(4, e.timeStamp - this.time)
         const speed = delta.multiplyScalar(1000 / elapsed).clampLength(0, 820)
@@ -702,8 +714,9 @@ export class Viewer {
     })
     el.addEventListener('pointerup', (e) => {
       if (!points.delete(e.pointerId)) return
+      if (!points.size) this.pinch = null
+      if (e.pointerType === 'touch') this.lastTouch = e.timeStamp
       if (this.touch && e.timeStamp - this.touch.timeStamp < 260) {
-        this.lastTouch = e.timeStamp
         if (
           this.tap &&
           e.timeStamp - this.tap.timeStamp < 350 &&
@@ -723,9 +736,12 @@ export class Viewer {
         this.pivot = null
       }
     })
-    el.addEventListener('lostpointercapture', (e) => {
+    const cancel = (e) => {
       if (!points.delete(e.pointerId)) return
+      if (!points.size) this.pinch = null
       this.touch = this.tap = this.velocity = this.pivot = null
-    })
+    }
+    el.addEventListener('pointercancel', cancel)
+    el.addEventListener('lostpointercapture', cancel)
   }
 }
