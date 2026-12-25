@@ -187,6 +187,15 @@ try {
   const failures = []
   p.on('pageerror', (err) => failures.push(err.message))
   p.on('console', (m) => {
+    // SwiftShader reports this driver warning even on the first frame in CI.
+    // Keep application warnings, other driver messages and all console errors.
+    if (
+      process.env.CI &&
+      m.type() === 'warning' &&
+      m.args().length === 0 &&
+      /^\[\.WebGL-0x[\da-f]+\]GL Driver Message .*: GPU stall due to ReadPixels\b/.test(m.text())
+    )
+      return
     if (['warning', 'error'].includes(m.type())) failures.push(m.text())
   })
   p.on('response', (r) => {
