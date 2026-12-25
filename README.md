@@ -77,7 +77,11 @@ Append vehicle IDs to build a subset. The script imports the GLBs, adds the stud
 
 </details>
 
-The archive uses Cloudflare Workers Static Assets. After `npm run build`, `npm run deploy -- --dry-run` checks the deployment locally. To host a fork, change the worker name and domain in [cloudflare.config.ts](cloudflare.config.ts) and update the site URLs in the HTML, notices and documentation before deploying.
+## Deployment
+
+Cloudflare Workers Builds watches `main` on GitHub. Each push runs `npm run build` and `npm run deploy` from the repository root. Cloudflare serves only `dist/` at [tram.christianrotzoll.com](https://tram.christianrotzoll.com/). GitHub Actions runs the tests separately.
+
+To host a fork, change the Worker name and domain in [cloudflare.config.ts](cloudflare.config.ts) and update the site URLs in the HTML, documentation, [notices](public/NOTICE.txt) and [model attribution](studio/mesh.js). Run `npm run build` and `npm run deploy -- --dry-run` to check the deployment locally.
 
 ## Contribute
 
