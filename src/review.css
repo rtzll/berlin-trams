@@ -1,0 +1,259 @@
+@font-face {
+  font-family: Inter;
+  src: url('@fontsource-variable/inter/files/inter-latin-wght-normal.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  color: #191a19;
+  background: #fafaf9;
+  font:
+    500 14px/1.5 Inter,
+    Arial,
+    sans-serif;
+  margin: 0 auto;
+  max-width: 1650px;
+  padding: 0 clamp(16px, 4vw, 70px) 36px;
+  font-variant-numeric: tabular-nums;
+}
+a {
+  color: inherit;
+  text-decoration: none;
+}
+header,
+.title,
+#views {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+header {
+  padding: 24px 0;
+  border-bottom: 1px solid #dededb;
+  color: #656661;
+}
+header a {
+  font-weight: 730;
+  letter-spacing: -0.03em;
+  color: #191a19;
+}
+main {
+  display: grid;
+  grid-template-columns: 248px minmax(0, 1fr);
+  gap: clamp(28px, 4vw, 68px);
+  margin-top: 30px;
+}
+aside {
+  min-width: 0;
+}
+nav a,
+.columns {
+  display: grid;
+  grid-template-columns: 1fr 54px 46px;
+  text-align: right;
+  align-items: center;
+  padding: 0 11px;
+  height: 36px;
+  border-radius: 7px;
+}
+nav a :first-child,
+.columns strong {
+  text-align: left;
+}
+.columns,
+footer,
+small,
+nav a span:nth-child(2) {
+  color: #656661;
+}
+.columns,
+footer {
+  font-size: 12px;
+}
+small {
+  font-size: 12px;
+  margin-left: 4px;
+}
+nav a[aria-current='true'] {
+  background: #ffca0a;
+}
+nav a[aria-current='true'] :is(span, small) {
+  color: inherit;
+}
+select {
+  display: none;
+}
+.title {
+  justify-content: space-between;
+}
+h1 {
+  margin: 0;
+  font-size: clamp(23px, 2.1vw, 36px);
+  line-height: 1.28;
+  letter-spacing: -0.055em;
+  font-weight: 720;
+}
+mark {
+  display: inline-block;
+  background: #ffca0a;
+  border-radius: 4px;
+  font-size: 0.57em;
+  vertical-align: middle;
+  padding: 0.17em 0.39em;
+  margin-left: 0.23em;
+  letter-spacing: -0.02em;
+}
+#open {
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 640;
+}
+#views {
+  gap: 4px;
+  padding: 18px 0 14px;
+  flex-wrap: wrap;
+}
+button,
+select {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: 7px;
+}
+button {
+  padding: 7px 12px;
+  transition: transform 150ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+button[aria-pressed='true'] {
+  background: #242423;
+  color: white;
+}
+@media (prefers-reduced-motion: no-preference) {
+  button:active:not(:focus-visible) {
+    transform: scale(0.97);
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  button[aria-pressed='false']:hover,
+  nav a[aria-current='false']:hover {
+    background: #eaeae7;
+  }
+  #open:hover,
+  header a:hover {
+    text-decoration: underline;
+  }
+}
+section {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  --aspect: 1;
+}
+section[data-view='end'] {
+  --aspect: 0.8;
+}
+section[data-view='side'] {
+  --aspect: calc(1320 / 720);
+}
+section[data-view='roof'] {
+  --aspect: calc(1160 / 680);
+}
+section[data-view='nose'] {
+  --aspect: calc(1060 / 580);
+}
+figure,
+h2,
+p {
+  margin: 0;
+}
+figure a {
+  display: block;
+  cursor: zoom-in;
+  max-width: calc(var(--aspect) * clamp(340px, 51vh, 550px));
+  margin: 0 auto;
+}
+img {
+  display: block;
+  width: 100%;
+  aspect-ratio: var(--aspect);
+  object-fit: contain;
+  background: radial-gradient(ellipse at 48% 102%, #e0e1df, #edeef0 42%, #f4f4f2);
+  border-radius: 12px;
+}
+h2 {
+  display: flex;
+  justify-content: space-between;
+  font-size: 16px;
+  letter-spacing: -0.025em;
+  margin: 16px 0 6px;
+}
+p {
+  font-weight: 440;
+  max-width: 60ch;
+}
+#remaining {
+  margin: 21px 0;
+  padding: 16px 0;
+  border-block: 1px solid #dededb;
+  font-weight: 440;
+}
+#remaining strong {
+  margin-right: 5px;
+}
+footer {
+  max-width: 92ch;
+}
+@media (max-width: 980px) {
+  main {
+    display: block;
+    margin-top: 16px;
+  }
+  nav,
+  .columns {
+    display: none;
+  }
+  select {
+    width: 100%;
+    display: block;
+    border: 1px solid #d5d5d2;
+    font-size: 16px;
+    padding: 10px;
+    margin-bottom: 20px;
+  }
+}
+@media (max-width: 620px) {
+  header {
+    padding: 16px 0;
+  }
+  .title {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  #views {
+    padding: 14px 0;
+    gap: 0;
+    justify-content: space-between;
+  }
+  button {
+    padding: 10px 6px;
+    min-height: 44px;
+    min-width: 44px;
+    font-size: 13px;
+  }
+  section {
+    grid-template-columns: 1fr;
+  }
+  h2 {
+    margin-top: 10px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  button {
+    transition: none;
+  }
+}

@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#f6f6f4" />
+    <title>Berlin Tram Archive</title>
+    <meta
+      name="description"
+      content="Rotate 18 Berlin trams in 3D, look inside the cabs and follow 23 lines across six snapshots from 1997 to 2026."
+    />
+    <link rel="canonical" href="https://tram.christianrotzoll.com/" />
+    <link rel="license" href="/NOTICE.txt" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Berlin Tram Archive" />
+    <meta property="og:url" content="https://tram.christianrotzoll.com/" />
+    <meta property="og:title" content="Berlin Tram Archive" />
+    <meta
+      property="og:description"
+      content="Explore 18 Berlin trams in 3D, from the two-axle Gotha to the nine-section Urbanliner. Download the models and edit them in Blender."
+    />
+    <meta property="og:image" content="https://tram.christianrotzoll.com/og.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1280" />
+    <meta property="og:image:height" content="640" />
+    <meta
+      property="og:image:alt"
+      content="Yellow Flexity Berlin 9102 with its M10 Warschauer Straße display and five red line badges."
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Berlin Tram Archive" />
+    <meta
+      name="twitter:description"
+      content="Explore and download 18 editable 3D models of Berlin trams."
+    />
+    <meta name="twitter:image" content="https://tram.christianrotzoll.com/og.png" />
+    <meta
+      name="twitter:image:alt"
+      content="Yellow Flexity Berlin 9102 with its M10 Warschauer Straße display and five red line badges."
+    />
+    <link rel="icon" href="/mark.svg" />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1 aria-live="polite">
+          <button id="heading" popovertarget="details">
+            <span id="name"></span>
+            <strong class="plate"><span id="variant"></span><i data-lucide="info"></i></strong>
+          </button>
+        </h1>
+        <div id="routes" role="group" aria-label="Tram lines"></div>
+      </header>
+      <section class="stage" aria-label="Model viewer">
+        <img id="proof" fetchpriority="high" alt="" />
+        <canvas
+          aria-label="3D tram. Drag to rotate, scroll or pinch to zoom, and drag while zoomed to pan. Double-click or double-tap a detail to centre it. R resets the view."
+          tabindex="0"
+        ></canvas>
+        <div id="notice" role="status" hidden></div>
+      </section>
+    </main>
+    <footer>
+      <div class="foothead">
+        <button id="filter" popovertarget="groups">
+          <span>All trams</span><i data-lucide="chevron-down"></i>
+        </button>
+        <div class="count"></div>
+      </div>
+      <div class="chooser">
+        <button id="prev" class="step" aria-label="Previous tram">
+          <i data-lucide="chevron-left"></i>
+        </button>
+        <div id="rail" role="group" aria-label="Choose a tram"></div>
+        <button id="next" class="step" aria-label="Next tram">
+          <i data-lucide="chevron-right"></i>
+        </button>
+      </div>
+    </footer>
+    <section id="details" popover aria-label="Tram details"></section>
+    <section id="groups" popover aria-label="Filter trams"></section>
+    <script type="module" src="/src/app.js"></script>
+  </body>
+</html>

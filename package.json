@@ -1,0 +1,36 @@
+{
+  "name": "berlin-tram-archive",
+  "description": "Explore 18 editable 3D reconstructions of Berlin trams, from the Gotha to the Urbanliner.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5186",
+    "build": "vite build",
+    "deploy": "cf deploy dist",
+    "preview": "vite preview --host 127.0.0.1",
+    "models": "node studio/build.js",
+    "blender": "node studio/blender.js",
+    "previews": "node studio/preview.js",
+    "inspect": "node studio/inspect.js",
+    "demo": "node studio/demo.js",
+    "test": "node studio/test.js"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.3.2",
+    "lucide": "^0.577.0",
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "@gltf-transform/core": "^4.5.1",
+    "@napi-rs/canvas": "^1.2.1",
+    "cf": "1.2.0",
+    "gltf-validator": "^2.0.0-dev.3.10",
+    "playwright": "^1.66.1",
+    "prettier": "^3.10.3",
+    "vite": "^8.4.6"
+  }
+}

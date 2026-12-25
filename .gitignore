@@ -1,0 +1,19 @@
+node_modules
+dist
+/public/models/
+/public/streams/
+.study
+/Open Viewer.command
+/.cloudflare/
+/.wrangler/
+.dev.vars*
+.env
+.env.*
+test-results/
+playwright-report/
+/blender/renders/
+*.blend
+!/blender/Berlin Tram Archive.blend
+*.blend[0-9]*
+.DS_Store
+!/package-lock.json

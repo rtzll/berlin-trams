@@ -1,0 +1,700 @@
+import assert from 'node:assert/strict'
+import { readFile, stat } from 'node:fs/promises'
+import { gunzipSync, zstdDecompressSync } from 'node:zlib'
+import { chromium } from 'playwright'
+import { validateBytes } from 'gltf-validator'
+import { createServer } from 'vite'
+import { selection, cars, history, lines } from '../src/fleet.js'
+import { routeFor } from '../src/routes.js'
+import { layout } from './layout.js'
+import { prepareFleet } from './build.js'
+import { filterGeometry } from '../src/model.js'
+import ratings from '../src/ratings.json' with { type: 'json' }
+
+assert.equal(cars.length, 18)
+assert.deepEqual(new Set(Object.keys(ratings)), new Set(cars.map((car) => car.id)))
+assert.equal(new Set(selection()).size, cars.length)
+assert.deepEqual(new Set(selection(2026)), new Set(cars.filter((c) => c.group !== 'Archive')))
+assert.equal(lines.length, 23)
+for (const line of lines) {
+  const matches = selection(`line-${line}`)
+  assert.deepEqual(new Set(matches), new Set(cars.filter((c) => c.lines.includes(line))))
+  const firstArchive = matches.findIndex((c) => c.group === 'Archive')
+  if (firstArchive !== -1) assert.ok(matches.slice(firstArchive).every((c) => c.group === 'Archive'))
+}
+for (const family of new Set(cars.map((c) => c.family)))
+  assert.deepEqual(
+    new Set(selection(`model-${family}`)),
+    new Set(cars.filter((c) => c.family === family)),
+  )
+for (const [year] of history) {
+  const era = selection(year)
+  assert.equal(era.length, new Set(era).size)
+  assert.ok(era.every(Boolean))
+  assert.equal(
+    era.some((c) => c.id === 'kt4'),
+    year < 2021,
+  )
+  assert.equal(
+    era.some((c) => c.id === 'ubl'),
+    year === 2026,
+  )
+  assert.equal(
+    era.some((c) => c.id === 'f6e'),
+    year === 2011,
+  )
+}
+async function checkBlender() {
+  const data = zstdDecompressSync(await readFile('blender/Berlin Tram Archive.blend'))
+  assert.equal(data.toString('ascii', 0, 7), 'BLENDER')
+  for (const path of ['/Users/', '/home/', '/private/var/', '/tmp/', '.baku/', '.study/', '\\Users\\'])
+    assert.equal(data.includes(path), false, `Local path in Blender file: ${path}`)
+}
+await checkBlender()
+const notice = await readFile('public/NOTICE.txt', 'utf8')
+for (const library of ['three', 'lucide', '@fontsource-variable/inter']) {
+  const license = await readFile(`node_modules/${library}/LICENSE`, 'utf8')
+  assert.ok(notice.includes(license.trim()), `Update ${library} in NOTICE.txt`)
+}
+const card = await readFile('public/og.png')
+assert.deepEqual([card.readUInt32BE(16), card.readUInt32BE(20)], [1280, 640])
+assert.ok(card.length < 1_000_000)
+await prepareFleet()
+let totalWeb = 0,
+  totalEditable = 0
+for (const car of cars) {
+  const [before, critique, after, changes, remaining] = ratings[car.id]
+  for (const rating of [before, after])
+    assert.ok(Number.isFinite(rating) && rating >= 1 && rating <= 5, `${car.id}: invalid rating`)
+  for (const note of [critique, changes, remaining])
+    assert.ok(typeof note === 'string' && note.trim(), `${car.id}: missing review`)
+  const glb = await readFile(`public/models/${car.id}.glb`)
+  const report = await validateBytes(glb)
+  assert.equal(
+    report.issues.numErrors + report.issues.numWarnings,
+    0,
+    `${car.id}: ${JSON.stringify(report.issues.messages.slice(0, 3))}`,
+  )
+  const scene = JSON.parse(glb.toString('utf8', 20, 20 + glb.readUInt32LE(12)))
+  assert.match(scene.asset.copyright, /CC BY 4\.0/)
+  const packed = await readFile(`public/streams/${car.id}.bin`)
+  const web = filterGeometry(gunzipSync(packed), true)
+  const check = await validateBytes(web)
+  const decoded = JSON.parse(
+    new TextDecoder().decode(web.subarray(20, 20 + new DataView(web.buffer).getUint32(12, true))),
+  )
+  totalWeb += packed.length
+  totalEditable += glb.length
+  assert.equal(check.issues.numErrors + check.issues.numWarnings, 0, `${car.id}: invalid viewer GLB`)
+  assert.equal(check.info.totalTriangleCount, report.info.totalTriangleCount)
+  assert.equal(decoded.asset.copyright, scene.asset.copyright)
+  assert.deepEqual(decoded.materials, scene.materials)
+  assert.deepEqual(decoded.scenes[0].extras.axles, scene.scenes[0].extras.axles)
+  assert.ok(scene.scenes[0].extras.axles.length >= 2)
+  assert.ok(packed.length < 1_500_000, `${car.id}: model transfer budget`)
+  assert.ok(check.info.drawCallCount < 200, `${car.id}: excessive draw calls`)
+  assert.equal(
+    decoded.meshes[0].primitives.filter((p) => decoded.materials[p.material].alphaMode === 'BLEND')
+      .length,
+    scene.meshes
+      .flatMap((m) => m.primitives)
+      .filter((p) => scene.materials[p.material].alphaMode === 'BLEND').length,
+    `${car.id}: preserve transparency sorting`,
+  )
+  const count = (pattern) => scene.nodes.filter((n) => pattern.test(n.name)).length
+  assert.equal(count(/^Section /), car.sections)
+  assert.equal(count(/^Joint /), car.sections - 1)
+  assert.equal(count(/^R · Door/), car.doors)
+  assert.equal(count(/^L · Door/), car.oneWay ? 0 : car.doors)
+  assert.equal(count(/^Driver/), car.oneWay ? 1 : 2)
+  assert.ok(count(/^Saloon · seating/) > 0)
+  assert.equal(count(/windscreen wiper$/), 2)
+  assert.equal(count(/· coupler$/), ['tatra', 'gotha'].includes(car.family) ? 2 : 0)
+  assert.equal(count(/Collector · folded/), car.family === 'gt' && !car.oneWay ? 1 : 0)
+  assert.equal(count(/Diamond collector/), car.family === 'gotha' ? 1 : 0)
+  assert.equal(
+    scene.materials.some((m) => m.name.startsWith('blind ')),
+    car.family === 'gotha',
+  )
+  const glass = scene.materials.filter((m) => m.alphaMode === 'BLEND')
+  assert.ok(glass.length >= 2 && glass.every((m) => m.doubleSided))
+  const parts = scene.meshes.flatMap((m) => m.primitives)
+  const shaded = new Set(parts.filter((p) => p.attributes.COLOR_0 !== undefined).map((p) => p.material))
+  assert.ok(shaded.size, `${car.id}: missing baked shading`)
+  for (const { attributes, material } of parts) {
+    if (!shaded.has(material)) continue
+    const colors = scene.accessors[attributes.COLOR_0]
+    assert.ok(
+      colors?.normalized && colors.count === scene.accessors[attributes.POSITION].count,
+      `${car.id}: missing vertex colours on shared material ${scene.materials[material].name}`,
+    )
+  }
+  const lowest = (primitives) =>
+    Math.min(...primitives.map((p) => scene.accessors[p.attributes.POSITION].min[1]))
+  assert.ok(Math.abs(lowest(parts)) < 1e-5, `${car.id}: rail contact`)
+  for (const m of scene.meshes.filter((m) => m.name.startsWith('Running gear')))
+    assert.ok(Math.abs(lowest(m.primitives)) < 1e-5, `${car.id}: ${m.name} floats`)
+  assert.equal(scene.buffers.length, 1)
+  assert.ok(scene.images.every((img) => img.bufferView !== undefined && !img.uri))
+  const g = layout(car)
+  for (const s of [-1, 1])
+    for (const door of g.doorSet(s)) {
+      assert.ok(Math.abs(door.x) + door.width / 2 <= car.length / 2 - g.depth)
+      assert.ok(g.joints.every((j) => Math.abs(j - door.x) >= door.width / 2 + g.gap / 2))
+    }
+  for (const suffix of ['', '-large', '-portrait'])
+    assert.ok((await stat(`public/previews/${car.id}${suffix}.webp`)).size > 500)
+  assert.equal(car.gauge, car.lines.includes('88') ? 1 : 1.435)
+  assert.ok(car.lines.length && new Set(car.lines).size === car.lines.length)
+  for (const line of car.lines) {
+    const { year, branches } = routeFor(car, line)
+    assert.equal(year < 2026, car.group === 'Archive')
+    assert.equal(branches.length, ['M1', 'M4'].includes(line) ? 2 : 1)
+    assert.equal(new Set(branches.map(([first]) => first)).size, branches.length)
+    for (const stops of branches) {
+      assert.equal(stops.at(-1), branches[0].at(-1))
+      assert.ok(stops.length > 2 && stops.every((stop) => stop.trim()))
+      assert.equal(stops.length, new Set(stops).size, `${car.id} ${line}: repeated stop`)
+    }
+  }
+}
+assert.ok(totalWeb < 17_000_000 && totalEditable < 95_000_000)
+console.log(`Fleet: ${totalWeb} bytes for the viewer, ${totalEditable} editable.`)
+assert.equal(cars.flatMap((c) => c.lines).length, 47)
+const stopsFor = (id, line) => {
+  const car = cars.find((c) => c.id === id)
+  return routeFor(car, line).branches[0]
+}
+assert.equal(stopsFor('f8z', 'M5').at(-1), 'S+U Hauptbahnhof')
+assert.equal(stopsFor('f6e', 'M5').at(-1), 'S Hackescher Markt')
+assert.equal(stopsFor('kt4', 'M6')[0], 'S Marzahn')
+assert.equal(stopsFor('gtz98', 'M10')[0], 'Eberswalder Straße')
+assert.equal(stopsFor('gamma', '87').length, 10)
+assert.equal(stopsFor('mgt', '88').length, 20)
+console.log(
+  `Validated ${cars.length} GLBs, doors, sections, seating, previews and ${history.length} year selections.`,
+)
+
+const server = await createServer({ server: { port: 5194, host: '127.0.0.1' }, logLevel: 'error' })
+await server.listen()
+let browser
+try {
+  browser = await chromium.launch({
+    channel: 'chrome',
+    args: process.env.CI ? ['--enable-unsafe-swiftshader'] : [],
+  })
+  const p = await browser.newPage({ viewport: { width: 1366, height: 810 }, reducedMotion: 'reduce' })
+  const failures = []
+  p.on('pageerror', (err) => failures.push(err.message))
+  p.on('console', (m) => {
+    if (['warning', 'error'].includes(m.type())) failures.push(m.text())
+  })
+  p.on('response', (r) => {
+    if (r.status() >= 400) failures.push(`${r.status()} ${r.url()}`)
+  })
+  p.setDefaultTimeout(12000)
+  const click = (selector) => p.locator(selector).click()
+  const checkCard = async () => {
+    const url = await p.getAttribute('link[rel=canonical]', 'href')
+    assert.equal(await p.getAttribute('meta[property="og:url"]', 'content'), url)
+    assert.equal(new URL(url).protocol, 'https:')
+    const image = new URL('/og.png', url).href
+    for (const tag of ['property="og:image"', 'name="twitter:image"'])
+      assert.equal(await p.getAttribute(`meta[${tag}]`, 'content'), image)
+  }
+  const ready = async (id) => {
+    await p.waitForSelector(`.stage:not(.loading)`)
+    assert.equal(await p.locator('#rail [aria-pressed=true]').getAttribute('data-car'), id)
+    assert.equal(await p.locator('#notice').isVisible(), false)
+    assert.equal(await p.locator('i[data-lucide]').count(), 0)
+  }
+  const frame = () =>
+    p.locator('canvas').evaluate((canvas) => canvas.toDataURL('image/webp', 0.3).slice(-2000))
+  const checkHeader = async () => {
+    const aligned = await p.locator('header').evaluate(async (header) => {
+      await document.fonts.ready
+      const name = header.querySelector('#name').getBoundingClientRect()
+      const stacked = getComputedStyle(header).flexDirection === 'column'
+      return [...header.querySelectorAll('.plate, .line span')].every((badge) => {
+        const rect = badge.getBoundingClientRect()
+        return (
+          Math.abs(rect.height - name.height) < 0.1 &&
+          (Math.abs(rect.top - name.top) < 0.1 || (stacked && badge.closest('.line'))) &&
+          rect.right <= innerWidth &&
+          badge.closest('button').getBoundingClientRect().height >= 44
+        )
+      })
+    })
+    assert.ok(aligned, `Header misaligned at ${p.viewportSize().width}px`)
+  }
+  await p.goto(server.resolvedUrls.local[0])
+  await ready('f8z')
+  await checkCard()
+  await checkHeader()
+  assert.deepEqual(
+    await p.evaluate(() =>
+      performance
+        .getEntriesByType('resource')
+        .filter((r) => /\/(streams|models)\//.test(r.name))
+        .map((r) => new URL(r.name).pathname),
+    ),
+    ['/streams/f8z.bin'],
+  )
+  assert.equal(await p.locator('nav, .toolbar, [data-view], [data-walk], #hint').count(), 0)
+  assert.equal(await p.locator(':popover-open').count(), 0)
+  assert.equal(await p.locator('#heading .lucide-chevron-down, header a:visible').count(), 0)
+  assert.equal(await p.locator('#heading .lucide-info').count(), 1)
+  assert.equal(await p.locator('text=Where to see it').count(), 0)
+  await p.locator('#heading').focus()
+  await p.keyboard.press('Enter')
+  assert.equal(await p.locator('#details:popover-open').count(), 1)
+  assert.equal(await p.locator('#details').evaluate((el) => el.getAnimations().length), 0)
+  await p.keyboard.press('Escape')
+  assert.equal(await p.locator(':popover-open').count(), 0)
+  const initial = await frame()
+  const bounds = await p.locator('canvas').boundingBox()
+  await p.mouse.move(bounds.width / 2, bounds.y + bounds.height / 2)
+  await p.mouse.down()
+  await p.mouse.move(bounds.width / 2 + 120, bounds.y + bounds.height / 2 + 40, { steps: 4 })
+  await p.mouse.up()
+  const rotated = await frame()
+  assert.notEqual(rotated, initial)
+  await p.locator('canvas').dblclick()
+  assert.notEqual(await frame(), rotated)
+  await p.keyboard.press('r')
+  assert.equal(await frame(), initial)
+  await p.keyboard.press('f')
+  assert.equal(await p.locator('footer').isVisible(), false)
+  await p.keyboard.press('Escape')
+  assert.equal(await p.locator('footer').isVisible(), true)
+
+  // Follow the line with the keyboard, then change branch without closing it.
+  await p.locator('[data-line=M4]').focus()
+  await p.keyboard.press('Enter')
+  const m4 = p.locator('#line-M4')
+  const toggle = m4.locator('.stop-toggle')
+  const stops = m4.locator('.stops')
+  assert.equal(await toggle.innerText(), '23 intermediate stops')
+  await toggle.focus()
+  await p.keyboard.press('Enter')
+  assert.equal(await stops.evaluate((el) => el.getAnimations().length), 0)
+  await p.keyboard.press('ArrowDown')
+  assert.equal(await stops.evaluate((el) => document.activeElement === el), true)
+  const ends = () => m4.locator('.terminal').evaluateAll((els) => els.map((el) => el.offsetTop))
+  const beforeScroll = await ends()
+  await p.keyboard.press('End')
+  await p.waitForFunction(() => {
+    const list = document.querySelector('#stops-M4')
+    return list.scrollTop > 0 && list.scrollTop + list.clientHeight >= list.scrollHeight - 1
+  })
+  assert.deepEqual(await ends(), beforeScroll)
+  await m4.getByRole('button', { name: 'Zingster Straße' }).click()
+  assert.equal(await toggle.innerText(), '22 intermediate stops')
+  assert.equal(await stops.locator('li').first().textContent(), 'Zingster Straße/Ribnitzer Straße')
+  assert.equal(await stops.evaluate((el) => el.scrollTop), 0)
+  await m4.getByRole('button', { name: 'Falkenberg' }).click()
+  const box = await stops.boundingBox()
+  await p.mouse.move(box.x + 80, box.y + 50)
+  await p.mouse.wheel(0, 250)
+  await p.waitForFunction(() => document.querySelector('#stops-M4').scrollTop > 0)
+  assert.deepEqual(await ends(), beforeScroll)
+  await p.keyboard.press('Escape')
+  assert.equal(await frame(), initial)
+  for (const car of selection()) {
+    await ready(car.id)
+    assert.equal(await p.textContent('#name'), car.name)
+    assert.equal(await p.locator(':popover-open').count(), 0)
+    assert.deepEqual(await p.locator('#routes .line').allInnerTexts(), car.lines)
+    assert.equal(await p.locator('#routes .line:visible').count(), car.lines.length)
+    assert.equal(await p.locator('#routes .terminal:visible').count(), 0)
+    assert.equal(await p.locator('#routes .sighting, #routes a').count(), 0)
+    assert.doesNotMatch(await p.locator('#routes').textContent(), /spotted|photo|fleet roster/i)
+    assert.equal(await p.locator('a[href*="google.com"]').count(), 0)
+    await click('#heading')
+    assert.equal(await p.locator('#details').isVisible(), true)
+    const stat = (name) =>
+      p.locator('#details dl div').filter({ hasText: name }).locator('dd').textContent()
+    assert.equal(await stat('Manufacturer'), car.maker)
+    assert.equal(await stat('Sections'), String(car.sections))
+    assert.equal(await p.getAttribute('[download]', 'href'), `./models/${car.id}.glb`)
+    for (const line of car.lines) {
+      const button = `[data-line="${line}"]`
+      await click(button)
+      assert.equal(await p.getAttribute(button, 'aria-expanded'), 'true')
+      assert.equal(await p.locator(':popover-open').count(), 1)
+      const panel = p.locator(`#line-${line}:popover-open`)
+      const { year, branches } = routeFor(car, line)
+      const control = panel.locator('.stop-toggle')
+      const list = panel.locator('.stops')
+      assert.equal(await control.getAttribute('aria-expanded'), 'false')
+      assert.equal(await list.evaluate((el) => el.inert && !el.clientHeight), true)
+      assert.equal(await control.getAttribute('aria-controls'), await list.getAttribute('id'))
+      assert.deepEqual(
+        await panel.locator('small').allTextContents(),
+        year < 2026 ? [`${year} route`] : [],
+      )
+      await control.click()
+      assert.equal(await control.getAttribute('aria-expanded'), 'true')
+      for (const [i, branch] of branches.entries()) {
+        if (i) await panel.locator('.branches button').nth(i).click()
+        const from = panel.locator('.terminal b, .branches [aria-pressed=true]')
+        assert.equal(await from.textContent(), branch[0])
+        assert.equal(await panel.locator('b.terminal').textContent(), branch.at(-1))
+        assert.equal(
+          await control.locator('span').textContent(),
+          `${branch.length - 2} intermediate stops`,
+        )
+        assert.deepEqual(await list.locator('li').allTextContents(), branch.slice(1, -1))
+        assert.ok(await list.evaluate((el) => !el.inert && el.clientHeight > 0 && el.scrollTop === 0))
+      }
+      await control.click()
+      assert.equal(await list.evaluate((el) => el.inert && !el.clientHeight), true)
+    }
+    await p.keyboard.press('Escape')
+    assert.equal(await p.locator(':popover-open').count(), 0)
+    await click('#next')
+  }
+  await ready('f8z')
+  await click('#prev')
+  await ready('gtz99')
+  const pick = async (page, id) => {
+    await click('#filter')
+    await click(`[data-open="${page}"]`)
+    await click(`[data-filter="${id}"]`)
+    assert.equal(await p.locator(':popover-open').count(), 0)
+    assert.equal(await p.getAttribute('#groups [aria-pressed=true]', 'data-filter'), id)
+  }
+  const railIds = () =>
+    p.locator('#rail button').evaluateAll((buttons) => buttons.map((b) => b.dataset.car))
+  await click('#filter')
+  assert.equal(await p.locator('#groups button:visible').count(), 5)
+  await click('[data-open=line]')
+  assert.deepEqual(await p.locator('#groups .options button:visible').allTextContents(), lines)
+  await click('[data-back]:visible')
+  assert.equal(await p.locator('[data-open=line]:focus').count(), 1)
+  await p.keyboard.press('Enter')
+  await p.keyboard.press('Tab')
+  await p.keyboard.press('Tab')
+  await p.keyboard.press('Enter')
+  await ready('gtz99')
+  assert.equal(await p.locator('#filter:focus span').textContent(), 'Line M4')
+  assert.deepEqual(await railIds(), ['f8z', 'gt6u', 'ubl', 'gt6o', 'gtn', 'gtz99'])
+  assert.equal(await p.locator('#rail small').count(), 2)
+  assert.equal(await p.locator('.step:visible').count(), 0)
+  assert.equal(new URL(p.url()).hash, '#gtz99/line-M4')
+  await p.reload()
+  await ready('gtz99')
+  assert.equal(await p.locator('#rail button').count(), 6)
+  await click('[data-line=M4]')
+  assert.equal(await p.textContent('#line-M4 small'), '2013 route')
+  await p.keyboard.press('Escape')
+  await p.keyboard.press('ArrowRight')
+  await ready('f8z')
+  await p.setViewportSize({ width: 820, height: 1180 })
+  await checkHeader()
+  await p.waitForSelector('#next:visible')
+  assert.equal(await p.locator('.step:visible').count(), 2)
+  await pick('line', 'line-1')
+  await ready('gtn')
+  assert.deepEqual(await railIds(), ['gtn'])
+  assert.equal(await p.locator('#rail small').textContent(), 'Archive')
+  await pick('model', 'model-flex')
+  await ready('f8z')
+  assert.equal(await p.textContent('#filter span'), 'Flexity Berlin')
+  assert.deepEqual(await railIds(), ['f8z', 'f6z', 'f8e', 'f6e'])
+  assert.equal(
+    await p.locator('#groups [data-filter^=model-]').count(),
+    new Set(cars.map((c) => c.family)).size,
+  )
+  for (const [year] of history) {
+    await pick('year', String(year))
+    assert.equal(await p.locator('#rail button').count(), selection(year).length)
+    assert.equal(await p.locator('#filter span').textContent(), `Year ${year}`)
+  }
+  await pick('year', '2002')
+  await click('[data-car="gtz98"]')
+  await ready('gtz98')
+  await p.reload()
+  await ready('gtz98')
+  assert.equal(await p.locator('#rail button').count(), 5)
+  await click('[data-line=M10]')
+  assert.equal(await p.textContent('#line-M10 small'), '2004 route')
+  await pick('fleet', 'Regional')
+  assert.equal(await p.locator('#rail button').count(), 4)
+  await p.setViewportSize({ width: 320, height: 680 })
+  await pick('line', 'line-87')
+  assert.deepEqual(await railIds(), ['gamma', 'gotha'])
+  await click('#filter')
+  await click('[data-filter=all]')
+  await click('[data-car=gt6u]')
+  await ready('gt6u')
+  await checkHeader()
+  const overflow = () => p.evaluate(() => document.documentElement.scrollWidth > innerWidth)
+  assert.equal(await overflow(), false)
+  await click('[data-line="67"]')
+  assert.equal(await p.locator('#line-67:popover-open').count(), 1)
+  assert.equal(await p.locator('#line-67').evaluate((el) => getComputedStyle(el).transform), 'none')
+  await click('#line-67 .stop-toggle')
+  const fits = () =>
+    p.locator('.service:popover-open').evaluate((el) => {
+      const rect = el.getBoundingClientRect()
+      const list = el.querySelector('.stops')
+      return (
+        rect.bottom <= innerHeight &&
+        rect.left >= 0 &&
+        rect.right <= innerWidth &&
+        el.scrollHeight <= el.clientHeight &&
+        el.scrollWidth <= el.clientWidth &&
+        list.scrollWidth <= list.clientWidth &&
+        list.clientHeight > 50
+      )
+    })
+  assert.ok(await fits())
+  await p.setViewportSize({ width: 568, height: 320 })
+  await checkHeader()
+  await click('#filter')
+  for (const page of ['line', 'model', 'year', 'fleet']) {
+    await click(`[data-open=${page}]`)
+    assert.ok(
+      await p
+        .locator('#groups')
+        .evaluate((el) => el.scrollWidth === el.clientWidth && el.scrollHeight === el.clientHeight),
+      `Picker overflows on the ${page} page`,
+    )
+    await click('[data-back]:visible')
+  }
+  await p.keyboard.press('Escape')
+  await click('[data-line=M4]')
+  await click('#line-M4 .stop-toggle')
+  assert.ok(await fits())
+  await p.setViewportSize({ width: 320, height: 568 })
+  assert.ok(await fits())
+  assert.equal(await overflow(), false)
+  await click('[data-line=M4]')
+  assert.equal(await p.locator(':popover-open').count(), 0)
+  await click('#heading')
+  assert.equal(await p.locator('#details').isVisible(), true)
+  await p.setViewportSize({ width: 375, height: 812 })
+  await click('#heading')
+  assert.equal(await p.locator(':popover-open').count(), 0)
+  await p.keyboard.press('ArrowLeft')
+  await ready('f8z')
+  console.log(
+    'Checked all 18 trams and 47 line badges, branches, scrolling, camera interaction, filters, keyboard navigation and narrow viewports.',
+  )
+  await p.goto(server.resolvedUrls.local[0] + 'review.html#gotha/nose')
+  await checkCard()
+  const checkReview = async (id, view) => {
+    const url = `${id}-${view}.webp`
+    await p.waitForFunction(
+      (file) =>
+        [...document.images].every((img) => img.src.endsWith(file) && img.complete && img.naturalWidth),
+      url,
+    )
+    const pair = await p.locator('figure img').evaluateAll((els) =>
+      els.map((img) => ({
+        src: img.getAttribute('src'),
+        fullSize: img.closest('a').getAttribute('href'),
+        size: [img.naturalWidth, img.naturalHeight],
+      })),
+    )
+    assert.equal(pair.length, 2)
+    assert.deepEqual(pair[0].size, pair[1].size)
+    for (const [i, run] of ['before', 'after'].entries()) {
+      assert.equal(pair[i].src, `./review/${run}/${url}`)
+      assert.equal(pair[i].fullSize, pair[i].src)
+    }
+    assert.equal(await p.getAttribute('#open', 'href'), `./#${id}`)
+    assert.equal(await p.getAttribute('nav [aria-current=true]', 'data-id'), id)
+    assert.equal(await p.getAttribute('#views [aria-pressed=true]', 'data-angle'), view)
+    assert.equal(await overflow(), false)
+  }
+  await checkReview('gotha', 'nose')
+  await p.selectOption('select', 'mgt')
+  await checkReview('mgt', 'nose')
+  await p.setViewportSize({ width: 1366, height: 810 })
+  assert.equal(await p.locator('nav a').count(), cars.length)
+  for (const { id, number } of cars) {
+    await click(`nav [data-id="${id}"]`)
+    for (const view of ['cab', 'end', 'side', 'roof', 'nose']) {
+      await click(`#views [data-angle="${view}"]`)
+      await checkReview(id, view)
+    }
+    assert.equal(await p.textContent('mark'), number)
+    const [before, critique, after, changes, remaining] = ratings[id]
+    assert.deepEqual(await p.locator('figure p, #remaining span').allTextContents(), [
+      critique,
+      changes,
+      remaining,
+    ])
+    assert.deepEqual(
+      await p.locator('figure h2 span').allTextContents(),
+      [before, after].map((n) => `${n.toFixed(1)} / 5`),
+    )
+  }
+  await click('#open')
+  await ready(cars.at(-1).id)
+  assert.deepEqual(failures, [])
+  console.log('Checked all 90 image pairs, mobile selection and the link back to the selected tram.')
+  await checkCamera(browser, server.resolvedUrls.local[0])
+} finally {
+  await browser?.close()
+  await server.close()
+}
+
+async function checkCamera(browser, url) {
+  const page = await browser.newPage({
+    viewport: { width: 1100, height: 690 },
+    hasTouch: true,
+    reducedMotion: 'reduce',
+  })
+  page.setDefaultTimeout(5000)
+  const errors = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.goto(url + 'studio/preview.html')
+  await page.evaluate(async () => {
+    const { Viewer } = await import('/src/viewer.js')
+    const { cars } = await import('/src/fleet.js')
+    document.body.style.margin = 0
+    const el = document.querySelector('canvas')
+    el.style.cssText = 'display:block;width:100vw;height:100dvh;touch-action:none'
+    const v = (window.viewer = new Viewer(el))
+    window.showCar = (id) =>
+      v.show(
+        cars.find((c) => c.id === id),
+        { compare: true },
+      )
+    await window.showCar('f8z')
+    window.cab = () => {
+      const screen = v.camera.position.clone().set(-20, 1.8, 0).project(v.camera)
+      return [((1 + screen.x) * v.width) / 2, ((1 - screen.y) * v.height) / 2]
+    }
+  })
+  const state = () => page.evaluate(() => viewer.state)
+  const summary = () =>
+    page.evaluate(() => {
+      const hit = viewer.pick()
+      return {
+        yaw: viewer.state.yaw,
+        pitch: viewer.state.pitch,
+        span: hit?.span,
+        fromEnd: hit && viewer.car.length / 2 + hit.point.x,
+      }
+    })
+  const [x, y] = await page.evaluate(() => cab())
+  await page.mouse.dblclick(x, y)
+  const a = await summary()
+  assert.ok(Math.abs(a.span - 2.05) < 0.02 && Math.abs(a.fromEnd) < 0.1, JSON.stringify(a))
+  assert.ok(await page.evaluate(() => viewer.renderer.info.render.calls < 200 && !viewer.focus))
+  await page.evaluate(() => showCar('gt6u'))
+  const b = await summary()
+  assert.equal(a.yaw, b.yaw)
+  assert.equal(a.pitch, b.pitch)
+  assert.ok(Math.abs(a.span - b.span) < 0.12 && Math.abs(b.fromEnd) < 0.2, JSON.stringify(b))
+  await page.keyboard.down('Alt')
+  await page.mouse.move(550, 340)
+  await page.mouse.down()
+  await page.mouse.move(590, 363, { steps: 4 })
+  await page.mouse.up()
+  await page.keyboard.up('Alt')
+  const c = await summary()
+  assert.notEqual(c.yaw, b.yaw)
+  assert.ok(Math.abs(c.span - b.span) < 0.15 && Math.abs(c.fromEnd) < 0.25, JSON.stringify(c))
+  // The collector moves from the central section to the front of the GT6.
+  const collector = await page.evaluate(async () => {
+    await showCar('f8z')
+    viewer.preset()
+    Object.assign(viewer.state, { yaw: 0, pitch: 0.065 })
+    viewer.draw()
+    function tip() {
+      const { panto, height } = viewer.shape
+      return viewer.camera.position
+        .clone()
+        .set(panto - 0.37, height + 2.172, 0)
+        .project(viewer.camera)
+    }
+    const p = tip()
+    viewer.inspect(p.x / 2, -p.y / 2)
+    await showCar('gt6u')
+    const next = tip()
+    return { zoom: viewer.state.zoom, offset: Math.hypot(next.x, next.y) }
+  })
+  assert.ok(collector.zoom > 5 && collector.offset < 0.2, JSON.stringify(collector))
+  const visible = await page.evaluate(async () => {
+    await showCar('ubl')
+    const { renderer, shadow, state, canvas } = viewer
+    // Exclude the studio shadow when looking for a visible piece of tram.
+    shadow.material.visible = false
+    const gl = renderer.getContext()
+    const pixels = new Uint8Array(canvas.width * canvas.height * 4)
+    for (const [yaw, pitch, dx, dy] of [
+      [-1.57, 0.01, -20, 20],
+      [-1.07, 0.15, 20, -20],
+      [0, 0.01, 20, 20],
+    ]) {
+      Object.assign(state, { zoom: 14, yaw, pitch, dx, dy })
+      viewer.draw()
+      gl.readPixels(0, 0, canvas.width, canvas.height, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+      if (!pixels.some((a, i) => i % 4 === 3 && a)) return false
+    }
+    return true
+  })
+  assert.ok(visible, 'Extreme pans lost the tram')
+  await page.evaluate(async () => {
+    await showCar('f8z')
+    viewer.preset()
+  })
+  await page.setViewportSize({ width: 390, height: 810 })
+  await page.waitForFunction(() => viewer.width === 390)
+  await page.evaluate(() => viewer.preset())
+  const finger = await page.evaluate(() => cab())
+  const twice = async (x, y) => {
+    await page.touchscreen.tap(x, y)
+    await page.touchscreen.tap(x, y)
+  }
+  await twice(...finger)
+  assert.ok((await state()).zoom > 2)
+  assert.ok(Math.abs((await summary()).fromEnd) < 0.2)
+  await twice(195, 405)
+  assert.equal((await state()).zoom, 1)
+  const cdp = await page.context().newCDPSession(page)
+  const touch = (type, ...xs) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: xs.map((x, id) => ({ x, y: 405, id })) })
+  await touch('touchStart', 145, 245)
+  await touch('touchMove', 95, 295)
+  await touch('touchEnd')
+  await page.waitForFunction(() => !viewer.pending)
+  assert.ok(Math.abs((await state()).zoom - 2) < 0.03)
+  assert.ok(await page.evaluate(() => !viewer.points.size && !viewer.motion))
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.evaluate(() => {
+    viewer.preset()
+    viewer.inspect(0, 0)
+  })
+  await page.waitForFunction(() => viewer.focus && viewer.state.zoom > 1)
+  await page.mouse.move(195, 405)
+  await page.mouse.down()
+  assert.ok(await page.evaluate(() => !viewer.focus))
+  await page.mouse.up()
+  // Corrupt gzip must use the normal editable file. Cancelling a selection
+  // must not request the larger file.
+  const requests = []
+  page.on('request', (r) => {
+    if (/\/models\//.test(r.url())) requests.push(new URL(r.url()).pathname)
+  })
+  await page.route('**/streams/gamma.bin', (route) => route.fulfill({ body: 'invalid' }))
+  await page.evaluate(async () => {
+    const { fetchModel } = await import('/src/model.js')
+    const controller = new AbortController()
+    const pending = fetchModel('ubl', controller.signal)
+    controller.abort()
+    await pending.catch((e) => {
+      if (e.name !== 'AbortError') throw e
+    })
+    await showCar('gamma')
+  })
+  assert.deepEqual(requests, ['/models/gamma.glb'])
+  assert.deepEqual(errors, [])
+  await page.close()
+  console.log('Checked detail focus, vehicle comparison, touch zoom, interruption and loading fallback.')
+}
