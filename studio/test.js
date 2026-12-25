@@ -74,6 +74,21 @@ async function checkLinks() {
   // Inspect the built HTML before any viewer JavaScript can run.
   const { output } = await build({ logLevel: 'silent', build: { write: false } })
   const files = new Map(output.map((file) => ['/' + file.fileName, file.source]))
+  function checkPreview(page, description) {
+    const html = files.get(`${page}.html`)
+    const tag = (key) => html.match(new RegExp(`"${key}"\\s+content="([^"]+)"`))?.[1]
+    const title = tag('og:title')
+    assert.ok(title && title.length <= 28, page)
+    assert.equal(tag('twitter:title'), title)
+    for (const key of ['description', 'og:description', 'twitter:description'])
+      assert.equal(tag(key), description, page)
+    assert.doesNotMatch(`${title} ${description} ${tag('og:image:alt')}`, /\b3D\b/i)
+    return title
+  }
+  checkPreview('/index', `${cars.length} trams · ${lines.length} lines`)
+  checkPreview('/review', `${cars.length} trams · 5 angles`)
+  assert.equal(checkPreview('/gt6o', '26.8 m · 3 sections'), 'GT6O 1201')
+  assert.equal(checkPreview('/gotha', '10.9 m · 1 section'), 'Gothawagen 31')
   const cards = []
   for (const car of cars) {
     const path = tramPath(car.id)
@@ -84,6 +99,8 @@ async function checkLinks() {
     cards.push(card)
     for (const page of [path, reviewPath(car.id)]) {
       const html = files.get(`${page}.html`)
+      const unit = car.sections === 1 ? 'section' : 'sections'
+      checkPreview(page, `${car.length} m · ${car.sections} ${unit}`)
       assert.ok(html.includes(`rel="canonical" href="${site}${page}"`))
       assert.ok(html.includes(`property="og:url" content="${site}${page}"`))
       for (const tag of ['property="og:image"', 'name="twitter:image"'])

@@ -47,16 +47,14 @@ export function readLink(url, review = false) {
 }
 
 export function metadata(car, review = false) {
-  const { id, name, code, number, variant, story } = car
-  const model = car.family === 'gt' ? code : car.family === 'flex' ? `${name} ${code}` : name
-  const label = `${model} ${number}` + (variant ? ` (${variant})` : '')
-  const title = `${label} · ${review ? 'Model review · ' : ''}Berlin Tram Archive`
-  const description = review
-    ? `Compare two revisions of ${label} from five angles, then open the current model in 3D.`
-    : story
+  const { id, family, name, code, number, length, sections } = car
+  const model = family === 'gt' ? code : family === 'flex' ? `Flexity ${code}` : name
+  const label = `${model} ${number}`
+  const title = review ? `${label} · Review` : label
+  const description = `${length} m · ${sections} ${sections === 1 ? 'section' : 'sections'}`
   const site = 'https://tram.christianrotzoll.com'
   const image = `${site}/og${tramPath(id)}.png`
-  const alt = `3D model of ${label} displaying ${car.sign.replace(/\s+/g, ' ')}`
+  const alt = `${label} displaying ${car.sign.replace(/\s+/g, ' ')}`
   return {
     description,
     'og:url': site + (review ? reviewPath(id) : tramPath(id)),
