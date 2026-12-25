@@ -291,12 +291,14 @@ try {
   assert.equal(await stops.evaluate((el) => document.activeElement === el), true)
   const ends = () => m4.locator('.terminal').evaluateAll((els) => els.map((el) => el.offsetTop))
   const beforeScroll = await ends()
-  await stops.scrollIntoViewIfNeeded()
+  // Wait for the expanded list to paint before sending native scroll input.
+  const firstStops = await stops.screenshot()
   await stops.press('End')
   await p.waitForFunction(() => {
     const list = document.querySelector('#stops-M4')
     return list.scrollTop > 0 && list.scrollTop + list.clientHeight >= list.scrollHeight - 1
   })
+  assert.ok(!firstStops.equals(await stops.screenshot()), 'End did not change the visible stops')
   assert.deepEqual(await ends(), beforeScroll)
   await m4.getByRole('button', { name: 'Zingster Straße' }).click()
   assert.equal(await toggle.innerText(), '22 intermediate stops')
@@ -670,21 +672,26 @@ async function checkCamera(browser, url) {
   await page.waitForFunction(() => viewer.width === 390)
   await page.evaluate(() => viewer.preset())
   const finger = await page.evaluate(() => cab())
-  const twice = async (x, y) => {
-    await page.touchscreen.tap(x, y)
-    await page.touchscreen.tap(x, y)
+  const cdp = await page.context().newCDPSession(page)
+  // Give the gestures a consistent timeline even when rendering takes longer than a tap.
+  const start = Date.now() / 1000
+  const touch = (ms, type, touchPoints = []) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints, timestamp: start + ms / 1000 })
+  const twice = async (ms, x, y) => {
+    for (const time of [ms, ms + 160]) {
+      await touch(time, 'touchStart', [{ x, y, id: 0 }])
+      await touch(time + 60, 'touchEnd')
+    }
   }
-  await twice(...finger)
+  await twice(0, ...finger)
   assert.ok((await state()).zoom > 2)
   assert.ok(Math.abs((await summary()).fromEnd) < 0.2)
-  await twice(195, 405)
+  await twice(600, 195, 405)
   assert.equal((await state()).zoom, 1)
-  const cdp = await page.context().newCDPSession(page)
-  const touch = (type, ...xs) =>
-    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: xs.map((x, id) => ({ x, y: 405, id })) })
-  await touch('touchStart', 145, 245)
-  await touch('touchMove', 95, 295)
-  await touch('touchEnd')
+  const fingers = (...xs) => xs.map((x, id) => ({ x, y: 405, id }))
+  await touch(1200, 'touchStart', fingers(145, 245))
+  await touch(1280, 'touchMove', fingers(95, 295))
+  await touch(1360, 'touchEnd')
   await page.waitForFunction(() => !viewer.pending)
   assert.ok(Math.abs((await state()).zoom - 2) < 0.03)
   assert.ok(await page.evaluate(() => !viewer.points.size && !viewer.motion))
