@@ -1,9 +1,11 @@
 // Bake diffuse sky visibility into the hardware. This runs only at export;
 // all viewing directions then share the same soft shading in the GLB.
+import type { Channel, Part } from './mesh.ts'
+
 const samples = 32
 const scale = 50 // shadow samples per metre
-export function ambient(parts, length) {
-  const surfaces = []
+export function ambient(parts: Map<string, Part>, length: number) {
+  const surfaces: { p: Channel; x: number; start: number; shade: boolean }[] = []
   let total = 0
   for (const { group, channels, name } of parts.values()) {
     for (const p of channels.values()) {

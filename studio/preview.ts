@@ -3,7 +3,8 @@
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
 import { mkdir, writeFile } from 'node:fs/promises'
-import { cars } from '../src/fleet.js'
+import { cars } from '../src/fleet.ts'
+import type { Mode } from '../src/viewer.ts'
 
 const server = await createServer({ server: { port: 5193, host: '127.0.0.1' }, logLevel: 'error' })
 await server.listen()
@@ -14,11 +15,10 @@ try {
   page.on('console', (m) => {
     if (['warning', 'error'].includes(m.type())) console.log(m.text().slice(0, 320))
   })
-  await page.goto(server.resolvedUrls.local[0] + 'studio/preview.html')
+  await page.goto(server.resolvedUrls!.local[0] + 'studio/preview.html')
   await page.evaluate(async () => {
-    const { Viewer } = await import('/src/viewer.js')
-    window.view = new Viewer(document.querySelector('canvas'), () => {})
-    window.view.renderer.setPixelRatio(1)
+    const { Viewer } = await import('/src/viewer.ts')
+    window.view = new Viewer(document.querySelector('canvas')!, () => {}, { pixelRatio: 1 })
   })
   await mkdir('public/previews', { recursive: true })
   await mkdir('.study', { recursive: true })
@@ -27,7 +27,7 @@ try {
   )) {
     const images = await page.evaluate(async (car) => {
       const { view: v } = window
-      function print(mode, w, h, thumb = false) {
+      function print(mode: Mode, w: number, h: number, thumb = false) {
         v.canvas.style.cssText = `width:${w}px;height:${h}px`
         v.thumbnail = thumb
         v.resize()
@@ -40,7 +40,7 @@ try {
         return v.canvas.toDataURL('image/webp', 0.94).split(',')[1]
       }
       await v.show(car)
-      const pics = {
+      const pics: Record<string, string> = {
         thumb: print('orbit', 450, 195, true),
         large: print('orbit', 1440, 632),
         portrait: print('orbit', 720, 1090),

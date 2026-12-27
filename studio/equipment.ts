@@ -1,11 +1,12 @@
-import { both, mix } from './mesh.js'
+import { both, mix, type Vec3, type Workshop } from './mesh.ts'
+import type { Layout } from './layout.ts'
 
-export function runningGear(b, g, x) {
+export function runningGear(b: Workshop, g: Layout, x: number) {
   b.part('Running gear ' + (g.bogies.indexOf(x) + 1))
   const single = g.gotha || ((g.mgt || g.id === 'ktnf') && Math.abs(x) < 4),
     r = g.radius
   const stations = single ? [x] : [x - g.pitch / 2, x + g.pitch / 2]
-  b.scene.getExtras().axles.push(...stations)
+  ;(b.scene.getExtras().axles as number[]).push(...stations)
   b.box(
     'rubber',
     x,
@@ -24,7 +25,8 @@ export function runningGear(b, g, x) {
         b.box('darkTrim', a, s * (inner + 0.157), g.floor + 0.16, 0.713, 0.314, 0.332, 0.036)
         b.rod('gunmetal', [a, y, r], [a, s * (g.w - 0.213), r], 0.092, 12)
       }
-      const disk = (m, o, w, d, n = 24) => b.rod(m, [a, y + s * o, r], [a, y + s * (o + w), r], d, n)
+      const disk = (m: string, o: number, w: number, d: number, n = 24) =>
+        b.rod(m, [a, y + s * o, r], [a, y + s * (o + w), r], d, n)
       disk('iron', -0.079, 0.113, r - 0.004, 40)
       disk('nickel', -0.062, 0.09, r, 40)
       disk('grille', 0.034, 0.022, r * 0.86)
@@ -38,7 +40,7 @@ export function runningGear(b, g, x) {
       }
       if (g.high) {
         const q = s * (g.w - 0.213)
-        const face = (m, o, len, r, n = 18) =>
+        const face = (m: string, o: number, len: number, r: number, n = 18) =>
           b.rod(m, [a, q + o * s, 0.33], [a, q + s * (o + len), 0.33], r, n)
         b.box('iron', a, q, 0.362, 0.274, 0.175, 0.237, 0.027)
         face('joint', 0.074, 0.042, 0.118)
@@ -83,7 +85,11 @@ export function runningGear(b, g, x) {
           b.rod('gunmetal', [a - dir * 0.152, q, 0.298], [X, q, 0.448], 0.034)
           b.rod('nickel', [a - dir * 0.152, q, 0.298], [a - dir * 0.346, q, 0.344], 0.037)
           if (g.id === 'ktnf' || g.id === 'kt4') {
-            const point = (off, depth, z) => [a - dir * off, q + s * depth, z]
+            const point = (off: number, depth: number, z: number): Vec3 => [
+              a - dir * off,
+              q + s * depth,
+              z,
+            ]
             b.path(
               'rubber',
               [
@@ -146,7 +152,7 @@ export function runningGear(b, g, x) {
                 [1, 0.015],
               ],
             ],
-          ]) {
+          ] as const) {
             b.grid(
               m,
               path.length - 1,
@@ -166,13 +172,13 @@ export function runningGear(b, g, x) {
         }
         b.box('vanilla', x, s * (g.w + 0.017), 0.318, 2.682, 0.032, 0.018)
         for (const i of [-1.115, -0.568, 0.568, 1.115]) {
-          const at = (d) => [x + i, s * (g.w + d), 0.534]
+          const at = (d: number): Vec3 => [x + i, s * (g.w + d), 0.534]
           b.rod('straw', at(0.071), at(0.081), 0.028, 16, 0.022)
           b.rod('nickel', at(0.081), at(0.084), 0.014, 6)
         }
       } else if (g.artic) {
         if (a > x) continue
-        const panel = (key, z, width, height, offset) =>
+        const panel = (key: string, z: number, width: number, height: number, offset: number) =>
           b.box(key, x, s * (g.w + offset), z, width, 0.012, height)
         panel('rubber', 0.514, 2.729, 0.401, 0.007)
         panel('jade', 0.497, 2.709, 0.357, 0.012)
@@ -209,7 +215,7 @@ export function runningGear(b, g, x) {
   }
 }
 
-export function rooftop(b, g, u, v, index) {
+export function rooftop(b: Workshop, g: Layout, u: number, v: number, index: number) {
   b.part('Roof · services')
   const H = g.height,
     powered = g.bogies.some((x) => x > u && x < v),
@@ -232,8 +238,8 @@ export function rooftop(b, g, u, v, index) {
     for (const s of both) {
       b.box('gunmetal', 0, s * 0.392, H + 0.2, 1.64, 0.075, 0.075)
       for (const d of both) {
-        const hinge = [d * 1.091, s * 0.435, H + 1.228]
-        const p = [d * 0.681, s * 0.392, H + 0.11]
+        const hinge: Vec3 = [d * 1.091, s * 0.435, H + 1.228]
+        const p: Vec3 = [d * 0.681, s * 0.392, H + 0.11]
         b.rod('nickel', p, [p[0], p[1], H + 0.244], 0.052, 12)
         for (let j = 0; j < 3; j++)
           b.rod(
@@ -263,16 +269,11 @@ export function rooftop(b, g, u, v, index) {
           0.017,
         )
         b.rod('iron', [d * 0.226, s * 0.392, H + 0.199], [d * 0.226, s * 0.489, H + 0.199], 0.057, 12)
-        const foot = [d * 0.13, s * 0.29, H + 0.224]
-        const pin = [d * 0.601, s * 0.411, H + 0.646]
+        const foot: Vec3 = [d * 0.13, s * 0.29, H + 0.224]
+        const pin: Vec3 = [d * 0.601, s * 0.411, H + 0.646]
         b.rod('gunmetal', foot, pin, 0.022)
-        b.rod(
-          'nickel',
-          foot,
-          foot.map((k, j) => mix(k, pin[j], 0.66)),
-          0.035,
-        )
-        for (const [px, py, pz] of [foot, pin]) {
+        b.rod('nickel', foot, foot.map((k, j) => mix(k, pin[j], 0.66)) as Vec3, 0.035)
+        for (const [px, py, pz] of [foot, pin] as const) {
           b.rod('iron', [px, py - 0.046, pz], [px, py + 0.046, pz], 0.045, 12)
           b.rod('nickel', [px, py + s * 0.046, pz], [px, py + s * 0.058, pz], 0.022, 6)
         }
@@ -370,7 +371,7 @@ export function rooftop(b, g, u, v, index) {
   }
   // Service panels with return flanges and cable glands in the longer
   // spaces between the ventilators and the pantograph mounting frame.
-  const cabinet = (a, c, height) => {
+  const cabinet = (a: number, c: number, height: number) => {
     const at = (a + c) * 0.5,
       len = c - a,
       z = deck + height
@@ -418,7 +419,7 @@ export function rooftop(b, g, u, v, index) {
   if (panto) pantograph(b, g, px, folded, deck)
 }
 
-function pantograph(b, g, x, down, deck) {
+function pantograph(b: Workshop, g: Layout, x: number, down: boolean, deck: number) {
   b.part(down ? 'Collector · folded' : 'Collector · raised')
   const z = g.height + 0.092,
     m = down ? -1 : 1,
@@ -486,7 +487,7 @@ function pantograph(b, g, x, down, deck) {
     b.rod('slate', [base + 0.31 * m, s * 0.387, z + 0.03], [clevis, s * 0.047, z + up], 0.022)
     b.rod('gunmetal', [clevis, s * 0.097, z + up], [end, s * 0.631, z + 2 * up], 0.031, 9)
     b.rod('joint', [clevis, s * 0.145, z + up + 0.058], [end, s * 0.71, z + 2 * up - 0.054], 0.012, 6)
-    const brace = [mix(clevis, end, 0.4), s * mix(0.097, 0.631, 0.4), z + 1.4 * up]
+    const brace: Vec3 = [mix(clevis, end, 0.4), s * mix(0.097, 0.631, 0.4), z + 1.4 * up]
     b.rod('gunmetal', brace, [end, s * -0.61, z + 2 * up], 0.013)
     b.rod('iron', brace, [brace[0], brace[1] + s * 0.042, brace[2]], 0.036, 12)
     b.box('rubber', end + s * 0.147, 0, z + 2 * up + 0.093, 0.053, 1.61, 0.045)
@@ -515,7 +516,7 @@ function pantograph(b, g, x, down, deck) {
     [x + m * 0.805, 0, 0.48],
     [clevis, up, 0.174],
     [end, 2 * up, 0.737],
-  ]) {
+  ] as const) {
     b.rod('gunmetal', [a, -w, z + h], [a, w, z + h], 0.045, 12)
     for (const s of both) {
       b.rod('joint', [a, (w - 0.034) * s, z + h], [a, (w + 0.024) * s, z + h], 0.069, 16)
@@ -527,7 +528,7 @@ function pantograph(b, g, x, down, deck) {
   b.rod('slate', [base, 0, z + 0.114], [clevis, 0, z + up + 0.081], 0.021)
 }
 
-export function bellows(b, g, x, i) {
+export function bellows(b: Workshop, g: Layout, x: number, i: number) {
   b.section('Joint ' + (i + 1), x)
   b.part('Convolutions')
   const count = g.gt ? 9 : 10
@@ -538,12 +539,12 @@ export function bellows(b, g, x, i) {
   // Continuous corrugation with narrow bright ridges and recessed folds.
   for (const s of both) {
     for (let j = 0; j < count; j++) {
-      const X = (t) => l + (g.gap * (j + t)) / count
+      const X = (t: number) => l + (g.gap * (j + t)) / count
       for (const [a, c, y0, y1, color] of [
         [0, 0.37, 0.09, 0.028, 'joint'],
         [0.37, 0.59, 0.028, 0.028, 'frame'],
         [0.59, 1, 0.028, 0.09, 'joint'],
-      ]) {
+      ] as const) {
         b.grid(
           color,
           1,
@@ -599,7 +600,7 @@ export function bellows(b, g, x, i) {
     const a = l + ((j + 0.5) * g.gap) / count
     const w = g.w - 0.57
     for (const t of both) {
-      const arc = Array.from({ length: 6 }, (_, k) => {
+      const arc = Array.from({ length: 6 }, (_, k): Vec3 => {
         const angle = (k * Math.PI) / 10
         return [a, t * (w - 0.164 + 0.164 * Math.cos(angle)), 2.32 + 0.164 * Math.sin(angle)]
       })

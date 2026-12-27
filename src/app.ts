@@ -8,31 +8,32 @@ import {
   Download,
   Check,
 } from 'lucide'
-import { selection, history as snapshots } from './fleet.js'
-import { readLink, tramPath, updateMetadata } from './links.js'
-import { setupPicker } from './picker.js'
-import { routeFor } from './routes.js'
-import { fetchModel } from './model.js'
+import { selection, history as snapshots, type Car } from './fleet.ts'
+import type { Viewer } from './viewer.ts'
+import { readLink, tramPath, updateMetadata } from './links.ts'
+import { setupPicker } from './picker.ts'
+import { routeFor } from './routes.ts'
+import { fetchModel } from './model.ts'
 
-const $ = (sel) => document.querySelector(sel)
-const icon = (name) => `<i data-lucide="${name}"></i>`
+const $ = <E extends Element = HTMLElement>(sel: string) => document.querySelector<E>(sel)!
+const icon = (name: string) => `<i data-lucide="${name}"></i>`
 const paint = () =>
   createIcons({
     icons: { ChevronDown, ChevronLeft, ChevronRight, Info, ArrowUpRight, Download, Check },
     attrs: { 'stroke-width': 1.85, 'aria-hidden': 'true' },
   })
-const number = (n) => String(n).padStart(2, '0')
-const title = (c) => c.code + (c.variant ? ` · ${c.variant.slice(-2)}` : '')
+const number = (n: number) => String(n).padStart(2, '0')
+const title = (c: Car) => c.code + (c.variant ? ` · ${c.variant.slice(-2)}` : '')
 const rail = $('#rail'),
   stage = $('.stage')
-let filter, list, car
-let view,
-  transfer,
-  serial = 0
+let filter: string, list: Car[], car: Car
+let view: Viewer | undefined
+let transfer: AbortController | undefined
+let serial = 0
 
 // Position once on open or resize. The panel scales from the actual badge.
-function position(trigger) {
-  const panel = trigger.popoverTargetElement
+function position(trigger: HTMLButtonElement) {
+  const panel = trigger.popoverTargetElement as HTMLElement
   const above = trigger.id === 'filter'
   const rect = (above ? trigger : $('header')).getBoundingClientRect()
   const anchor = (trigger.querySelector('.plate') || trigger).getBoundingClientRect()
@@ -47,11 +48,11 @@ function position(trigger) {
   panel.style.maxHeight = `${room}px`
   panel.style.setProperty('--center', `${anchor.left + anchor.width / 2}px`)
 }
-function disclosure(trigger) {
-  const panel = trigger.popoverTargetElement
+function disclosure(trigger: HTMLButtonElement) {
+  const panel = trigger.popoverTargetElement as HTMLElement
   trigger.setAttribute('aria-expanded', 'false')
   panel.addEventListener('beforetoggle', (event) => {
-    const open = event.newState === 'open'
+    const open = (event as ToggleEvent).newState === 'open'
     if (open) {
       view?.stop()
       position(trigger)
@@ -59,13 +60,13 @@ function disclosure(trigger) {
     trigger.setAttribute('aria-expanded', String(open))
   })
   panel.addEventListener('toggle', (event) => {
-    if (event.newState === 'open') panel.scrollTop = 0
+    if ((event as ToggleEvent).newState === 'open') panel.scrollTop = 0
   })
 }
-disclosure($('#heading'))
-disclosure($('#filter'))
+disclosure($<HTMLButtonElement>('#heading'))
+disclosure($<HTMLButtonElement>('#filter'))
 window.addEventListener('resize', () => {
-  const active = $('[popovertarget][aria-expanded=true]')
+  const active = document.querySelector<HTMLButtonElement>('[popovertarget][aria-expanded=true]')
   if (active) position(active)
 })
 // Keyboard navigation and Escape are immediate, even midway through a press.
@@ -74,9 +75,9 @@ document.addEventListener('pointerdown', () => document.body.removeAttribute('da
 // The browser dismisses the previous popover before dispatching click.
 // Switching lines in place should not replay the card entrance.
 $('#routes').addEventListener('pointerdown', (event) => {
-  const panel = event.target.closest('.line')?.popoverTargetElement
+  const panel = (event.target as Element).closest<HTMLButtonElement>('.line')?.popoverTargetElement
   if (!panel) return
-  const current = $('#routes :popover-open')
+  const current = document.querySelector('#routes :popover-open')
   panel.toggleAttribute('data-switch', !!current && current !== panel)
 })
 
@@ -100,15 +101,16 @@ function highlight() {
   const capacity = Number(getComputedStyle(rail).getPropertyValue('--n'))
   $('#prev').hidden = $('#next').hidden = list.length <= capacity
   $('.count').innerHTML = `<strong>${number(idx + 1)}</strong> / ${number(list.length)}`
-  const current = rail.children[idx]
+  const current = rail.children[idx] as HTMLElement
   for (const entry of rail.children) entry.setAttribute('aria-pressed', String(entry === current))
   const x = current.offsetLeft
   if (x < rail.scrollLeft || x + current.offsetWidth > rail.scrollLeft + rail.clientWidth)
     rail.scrollLeft = x + current.offsetWidth / 2 - rail.clientWidth / 2
 }
 
-const station = (stop) => `<span lang="de">${stop.replaceAll('/', '/<wbr>')}</span>`
-function addLine(routes, c, line, era) {
+const station = (stop: string) => `<span lang="de">${stop.replaceAll('/', '/<wbr>')}</span>`
+type Era = (typeof snapshots)[number] | undefined
+function addLine(routes: HTMLElement, c: Car, line: string, era: Era) {
   const { year, branches } = routeFor(c, line)
   const name = `${c.group === 'Archive' ? 'Former line' : 'Line'} ${line}`
   const showYear = year !== 2026 || (era && era[0] !== year)
@@ -134,28 +136,28 @@ function addLine(routes, c, line, era) {
         <ol class="stops" id="stops-${line}" role="list" tabindex="0" inert
           aria-label="Intermediate stops on ${line}"></ol>
       </div>
-      <b class="terminal">${station(branches[0].at(-1))}</b>
+      <b class="terminal">${station(branches[0].at(-1)!)}</b>
     </section>`,
   )
 
-  const panel = routes.lastElementChild
-  const options = panel.querySelectorAll('.branches button')
-  const toggle = panel.querySelector('.stop-toggle')
-  let stops = panel.querySelector('.stops')
-  function chooseBranch(index) {
+  const panel = routes.lastElementChild as HTMLElement
+  const options = panel.querySelectorAll<HTMLButtonElement>('.branches button')
+  const toggle = panel.querySelector<HTMLButtonElement>('.stop-toggle')!
+  let stops = panel.querySelector<HTMLElement>('.stops')!
+  function chooseBranch(index: number) {
     options.forEach((button, i) => button.setAttribute('aria-pressed', String(i === index)))
     const intermediate = branches[index].slice(1, -1)
-    toggle.querySelector('span').textContent = `${intermediate.length} intermediate stops`
+    toggle.querySelector('span')!.textContent = `${intermediate.length} intermediate stops`
     // A flick can still be scrolling when the user changes branches. Keep
     // that momentum on the old scroll container, away from the new stops.
     if (stops.hasChildNodes()) {
-      const next = stops.cloneNode(false)
+      const next = stops.cloneNode(false) as HTMLElement
       stops.replaceWith(next)
       stops = next
     }
     stops.innerHTML = intermediate.map((stop) => `<li>${station(stop)}</li>`).join('')
   }
-  function expand(open) {
+  function expand(open: boolean) {
     if (open) stops.scrollTop = 0
     toggle.setAttribute('aria-expanded', String(open))
     stops.inert = !open
@@ -174,12 +176,12 @@ function addLine(routes, c, line, era) {
     }
   }
   panel.addEventListener('beforetoggle', (event) => {
-    if (event.newState === 'open') expand(false)
+    if ((event as ToggleEvent).newState === 'open') expand(false)
   })
-  disclosure(panel.previousElementSibling)
+  disclosure(panel.previousElementSibling as HTMLButtonElement)
 }
 
-function describe(c) {
+function describe(c: Car) {
   const tag = c.name.endsWith(c.code) ? '' : title(c)
   const label = `${c.name}${tag ? ' ' + tag : ''}`
   document.title = `${label} · Berlin Tram Archive`
@@ -188,7 +190,7 @@ function describe(c) {
   $('#variant').hidden = !tag
   $('#variant').textContent = tag
   const era = snapshots.find(([year]) => year === Number(filter))
-  const stats = [
+  const stats: [label: string, value: string | number][] = [
     ['Length', `${c.length} m`],
     ['Width', `${c.width.toFixed(2)} m`],
     ['Sections', c.sections],
@@ -216,7 +218,7 @@ function describe(c) {
   paint()
 }
 
-async function select(c, { reset = false, home = false } = {}) {
+async function select(c: Car, { reset = false, home = false } = {}) {
   const ticket = ++serial
   transfer?.abort()
   view?.stop()
@@ -230,13 +232,13 @@ async function select(c, { reset = false, home = false } = {}) {
   // Keep the last rendered frame during swaps so the camera never cuts
   // from a close-up to a loading still and back.
   const proof = `./previews/${c.id}-${stage.clientHeight > stage.clientWidth ? 'portrait' : 'large'}.webp`
-  if (!view?.current) $('#proof').src = proof
+  if (!view?.current) $<HTMLImageElement>('#proof').src = proof
   stage.classList.add('loading')
   $('#notice').hidden = true
   try {
-    const [data, module] = await Promise.all([bytes, view ? null : import('./viewer.js')])
+    const [data, module] = await Promise.all([bytes, view ? null : import('./viewer.ts')])
     if (ticket !== serial) return
-    view ??= new module.Viewer($('canvas'))
+    view ??= new module!.Viewer($<HTMLCanvasElement>('canvas'))
     if ((await view.show(c, { data, compare: !reset, signal })) && ticket === serial) {
       stage.classList.add('rendered')
       stage.classList.remove('loading')
@@ -244,18 +246,18 @@ async function select(c, { reset = false, home = false } = {}) {
   } catch (e) {
     if (ticket !== serial) return
     console.error(e)
-    $('#proof').src = proof
+    $<HTMLImageElement>('#proof').src = proof
     stage.classList.remove('rendered')
     $('#notice').hidden = false
     $('#notice').textContent = 'Still preview · 3D could not load. Check WebGL or reload the page.'
   }
 }
 
-function switchBy(dir) {
+function switchBy(dir: number) {
   if (list.length === 1) return
   select(list[(list.indexOf(car) + dir + list.length) % list.length])
 }
-const updatePicker = setupPicker($('#filter'), (which) => {
+const updatePicker = setupPicker($<HTMLButtonElement>('#filter'), (which) => {
   if (which === filter) return
   filter = which
   list = selection(filter)
@@ -265,9 +267,9 @@ const updatePicker = setupPicker($('#filter'), (which) => {
 $('#prev').onclick = () => switchBy(-1)
 $('#next').onclick = () => switchBy(1)
 rail.addEventListener('click', (e) => {
-  const target = e.target.closest('[data-car]')
+  const target = (e.target as Element).closest<HTMLElement>('[data-car]')
   if (target) {
-    const next = list.find((c) => c.id === target.dataset.car)
+    const next = list.find((c) => c.id === target.dataset.car)!
     select(next, { reset: car === next })
   }
 })
@@ -282,7 +284,7 @@ rail.addEventListener(
   { passive: false },
 )
 document.addEventListener('keydown', (e) => {
-  if ($(':popover-open') || e.altKey || e.ctrlKey || e.metaKey) return
+  if (document.querySelector(':popover-open') || e.altKey || e.ctrlKey || e.metaKey) return
   const k = e.key.toLowerCase()
   if (e.shiftKey && e.target === $('canvas') && k.startsWith('arrow') && view) {
     e.preventDefault()
@@ -307,7 +309,7 @@ document.addEventListener('keydown', (e) => {
 })
 function openLink() {
   const link = readLink(new URL(location.href))
-  $(':popover-open')?.hidePopover()
+  document.querySelector<HTMLElement>(':popover-open')?.hidePopover()
   filter = link.filter
   list = selection(filter)
   strip()

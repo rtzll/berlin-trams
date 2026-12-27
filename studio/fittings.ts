@@ -1,10 +1,22 @@
-import { both, mix } from './mesh.js'
+import { both, mix, type Vec3, type Workshop } from './mesh.ts'
+import type { Layout } from './layout.ts'
+import type { Lens, Profile, Skin } from './cab.ts'
 
 // End hardware. Offsets measured outwards from the local panel, in metres.
-export function headlamp(b, s, x, y, z, colour, alloy, tail = false) {
+export function headlamp(
+  b: Workshop,
+  s: number,
+  x: number,
+  y: number,
+  z: number,
+  colour: string,
+  alloy: boolean,
+  tail = false,
+) {
   const width = tail ? 0.242 : 0.276,
     height = tail ? 0.108 : 0.17
-  const block = (key, d, w, h, depth, r) => b.box(key, x + s * d, y, z, depth, w, h, r)
+  const block = (key: string, d: number, w: number, h: number, depth: number, r: number) =>
+    b.box(key, x + s * d, y, z, depth, w, h, r)
   block('seal', 0.009, width + 0.025, height + 0.026, 0.038, 0.018)
   block(alloy ? 'aluminium' : 'taxi', 0.026, width + 0.014, height + 0.014, 0.049, 0.024)
   block('iron', 0.041, width - 0.031, height - 0.026, 0.037, 0.018)
@@ -21,12 +33,14 @@ export function headlamp(b, s, x, y, z, colour, alloy, tail = false) {
   } else for (const i of both) b.box('seal', x + s * 0.077, y + i * 0.033, z, 0.009, 0.009, 0.074)
 }
 
-export function coupling(b, g, s) {
+export function coupling(b: Workshop, g: Layout, s: number) {
   b.part(`End ${s < 0 ? 'A' : 'B'} · coupler`)
   const z = g.gotha ? 0.384 : 0.348
-  const at = (d, y = 0, h = 0) => [s * (g.half + d), y, z + h]
-  const plate = (m, d, y, h, l, w, t, r = 0) => b.box(m, ...at(d, y, h), l, w, t, r)
-  const shaft = (m, d, a, y, r, tip = r, n = 24, h = 0) => b.rod(m, at(d, y, h), at(a, y, h), r, n, tip)
+  const at = (d: number, y = 0, h = 0): Vec3 => [s * (g.half + d), y, z + h]
+  const plate = (m: string, d: number, y: number, h: number, l: number, w: number, t: number, r = 0) =>
+    b.box(m, ...at(d, y, h), l, w, t, r)
+  const shaft = (m: string, d: number, a: number, y: number, r: number, tip = r, n = 24, h = 0) =>
+    b.rod(m, at(d, y, h), at(a, y, h), r, n, tip)
   plate('iron', -0.257, 0, 0.038, 0.596, 0.542, 0.28, 0.036)
   plate('gunmetal', 0.097, 0, 0, 0.481, 0.153, 0.127, 0.013)
   shaft('iron', 0.126, 0.21, 0, 0.113)
@@ -82,7 +96,7 @@ export function coupling(b, g, s) {
   b.face(b.label('caution', 'warning'), at(0.421)[0], 0, z + 0.161, 0.084, 0.076)
 }
 
-export function wiper(b, g, s, pt, bottom, driving) {
+export function wiper(b: Workshop, g: Layout, s: number, pt: Profile, bottom: number, driving: boolean) {
   b.part(`End ${s < 0 ? 'A' : 'B'} · windscreen wiper`)
   const short = g.gotha || g.mgt
   const side = s * (g.mgt ? -1 : 1)
@@ -91,9 +105,9 @@ export function wiper(b, g, s, pt, bottom, driving) {
   const H = g.gotha ? 0.73 : g.tatra ? 0.79 : g.mgt ? 0.52 : 1.04
   const z = base + H * 0.584,
     t = side * (g.mgt ? 0.189 : 0.256)
-  const blade = (u, d) =>
+  const blade = (u: number, d: number) =>
     pt(t + side * (u - 0.5) * (g.mgt ? 0.472 : g.gotha ? 0.287 : 0.165), z + (u - 0.5) * H * 0.73, d)
-  const path = (key, p, r, n = 10) =>
+  const path = (key: string, p: (u: number) => Vec3, r: number, n = 10) =>
     b.path(
       key,
       Array.from({ length: n + 1 }, (_, j) => p(j / n)),
@@ -126,7 +140,7 @@ export function wiper(b, g, s, pt, bottom, driving) {
   if (g.mgt) b.box('straw', ...pt(0, base, 0.051), 0.134, 0.326, 0.095, 0.023)
 }
 
-export function bonnet(b, g, s, pt, skin, lens) {
+export function bonnet(b: Workshop, g: Layout, s: number, pt: Profile, skin: Skin, lens: Lens) {
   const H = g.height,
     z = g.brow,
     x = s * (g.half - g.depth)
@@ -140,7 +154,7 @@ export function bonnet(b, g, s, pt, skin, lens) {
     for (const i of both) {
       const a = pt(i * 0.892, 2.38, 0.023)
       b.box('enamel', ...a, 0.057, 0.049, 0.102, 0.012)
-      const p = [a[0] + s * 0.212, i * (g.w + 0.215), 2.235]
+      const p: Vec3 = [a[0] + s * 0.212, i * (g.w + 0.215), 2.235]
       b.path('nickel', [a, [a[0], p[1], a[2]], p], 0.015)
       b.box('enamel', ...p, 0.047, 0.142, 0.239, 0.023)
       b.box('optic', p[0] - 0.027 * s, p[1], p[2], 0.013, 0.124, 0.216, 0.006)
@@ -153,7 +167,7 @@ export function bonnet(b, g, s, pt, skin, lens) {
       ['slate', 0.309, 0.145, 0.05, 0.071],
       ['rubber', 0.29, 0.17, 0.066, 0.079],
       ['gunmetal', 0.278, 0.187, 0.079, 0.084],
-    ]) {
+    ] as const) {
       b.grid(
         mat,
         40,

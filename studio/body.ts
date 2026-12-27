@@ -1,7 +1,8 @@
-import { both, mix } from './mesh.js'
-import { rooftop, runningGear } from './equipment.js'
+import { both, mix, type Vec3, type Workshop } from './mesh.ts'
+import type { Door, Layout } from './layout.ts'
+import { rooftop, runningGear } from './equipment.ts'
 
-export function body(b, g, i) {
+export function body(b: Workshop, g: Layout, i: number) {
   if (g.id === 'ktnf' && i === 1)
     g = { ...g, high: false, base: 0.24, floor: 0.35, ledge: 0.3, sill: 1.24 }
   const u = g.starts[i] + (i === 0 ? g.depth : 0),
@@ -93,11 +94,11 @@ export function body(b, g, i) {
   rooftop(b, g, u, v, i)
 }
 
-function wall(b, g, s, a, v, index) {
+function wall(b: Workshop, g: Layout, s: number, a: number, v: number, index: number) {
   const len = v - a,
     mid = (v + a) / 2,
     w = g.w
-  const box = (key, x, z, l, h, t = 0.082, offset = 0) => {
+  const box = (key: string, x: number, z: number, l: number, h: number, t = 0.082, offset = 0) => {
     b.box(key, x, s * (w - t / 2 + offset), z, l, t, h)
   }
   const lower = g.artic ? 'jade' : g.hue
@@ -122,7 +123,7 @@ function wall(b, g, s, a, v, index) {
         for (const d of both)
           box('nickel', x + d * (l / 2 - 0.043), g.base - 0.23, 0.019, 0.022, 0.021, -0.078)
       }
-      start = c + gap
+      start = c! + gap
     }
     if (len > 2 && g.tatra) {
       for (let col = -1; col <= 1; col++)
@@ -277,7 +278,7 @@ function wall(b, g, s, a, v, index) {
         ['rubber', 0.042, 0.009],
         ['aluminium', 0.031, 0.016],
         ['iron', 0.016, 0.019],
-      ])
+      ] as const)
         b.rod(m, [x, s * w, 0.937], [x, s * (w + d), 0.937], r, 16)
     }
   } else if (!g.high && len > 1.8) {
@@ -288,7 +289,7 @@ function wall(b, g, s, a, v, index) {
   }
 }
 
-function door(b, g, { x, width: l, single }, s, index) {
+function door(b: Workshop, g: Layout, { x, width: l, single }: Door, s: number, index: number) {
   const w = g.w,
     top = g.top + 0.006,
     bottom = g.ledge,
@@ -386,7 +387,7 @@ function door(b, g, { x, width: l, single }, s, index) {
         ['nickel', 0.057, 0.039],
         ['button', 0.05, 0.043],
         ['carbon', 0.039, 0.047],
-      ]) {
+      ] as const) {
         b.rod(m, [k, s * (w + prev), cz], [k, s * (w + h), cz], r, 24)
         prev = h
       }
@@ -433,7 +434,7 @@ function door(b, g, { x, width: l, single }, s, index) {
   }
 }
 
-function inside(b, g, u, v) {
+function inside(b: Workshop, g: Layout, u: number, v: number) {
   b.part('Saloon · rails and lighting')
   const x = (u + v) / 2,
     l = v - u
@@ -511,7 +512,7 @@ function inside(b, g, u, v) {
         b.path(
           'carbon',
           [-1, 1].flatMap((t) => {
-            const end = [
+            const end: Vec3[] = [
               [a - 0.263 * p, y + t * 0.18, z + 0.474],
               [a - 0.27 * p, y + t * 0.164, z + 0.565],
               [a - 0.27 * p, y + t * 0.139, z + 0.585],

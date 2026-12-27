@@ -12,12 +12,13 @@
     "build": "vite build",
     "deploy": "cf deploy dist",
     "preview": "vite preview --host 127.0.0.1",
-    "models": "node studio/build.js",
-    "blender": "node studio/blender.js",
-    "previews": "node studio/preview.js",
-    "inspect": "node studio/inspect.js",
-    "demo": "node studio/demo.js",
-    "test": "node studio/test.js"
+    "models": "node studio/build.ts",
+    "blender": "node studio/blender.ts",
+    "previews": "node studio/preview.ts",
+    "inspect": "node studio/inspect.ts",
+    "demo": "node studio/demo.ts",
+    "test": "node studio/test.ts",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.2",
@@ -27,10 +28,13 @@
   "devDependencies": {
     "@gltf-transform/core": "^4.5.1",
     "@napi-rs/canvas": "^1.2.1",
+    "@types/node": "^26.6.12",
+    "@types/three": "0.188.0",
     "cf": "1.2.0",
     "gltf-validator": "^2.0.0-dev.3.10",
     "playwright": "^1.66.1",
     "prettier": "^3.10.3",
+    "typescript": "^7.1.2",
     "vite": "^8.4.6"
   }
 }

@@ -1,9 +1,26 @@
-import { both, mix } from './mesh.js'
-import { coupling, headlamp, wiper, bonnet } from './fittings.js'
+import { both, mix, type Patch, type Vec3, type Workshop } from './mesh.ts'
+import type { Layout } from './layout.ts'
+import { coupling, headlamp, wiper, bonnet } from './fittings.ts'
 
 // Each end is a loft of horizontal arcs. Station t=0 is the windscreen
 // centre, ±1 the tangent points where the cab joins the side walls.
-function profile(g, s) {
+// A point on the loft, by station, height and distance from the surface.
+export type Profile = (t: number, z: number, offset?: number) => Vec3
+export type Skin = (
+  material: string,
+  from: number,
+  to: number,
+  low: number,
+  high: number,
+  offset?: number,
+  topOffset?: number,
+  slant?: boolean,
+  count?: number,
+  steps?: number,
+) => void
+export type Lens = (t: number, z: number, r: number, off: number, colour: string) => void
+
+function profile(g: Layout, s: number): Profile {
   const { half, w, depth } = g
   const square = g.mgt || g.tatra || g.gotha
   return (t, z, offset = 0) => {
@@ -62,7 +79,7 @@ function profile(g, s) {
   }
 }
 
-export function cab(b, g, s) {
+export function cab(b: Workshop, g: Layout, s: number) {
   const { w, half, depth, base, hue, brow, height: H } = g
   const rear = s > 0,
     driving = !rear || !g.oneWay
@@ -70,13 +87,13 @@ export function cab(b, g, s) {
     edge = (half - depth) * s
   const flat = g.mgt || g.gotha || g.tatra
   const n = flat ? 100 : 96
-  const sweep = (t) => (g.urban ? 0.275 * Math.abs(t) ** 2 : g.gamma ? 0.143 * t * t : 0)
+  const sweep = (t: number) => (g.urban ? 0.275 * Math.abs(t) ** 2 : g.gamma ? 0.143 * t * t : 0)
   function skin(
-    m,
-    a,
-    c,
-    lo,
-    hi,
+    m: string,
+    a: number,
+    c: number,
+    lo: number,
+    hi: number,
     o = 0,
     p = o,
     slant = false,
@@ -94,8 +111,9 @@ export function cab(b, g, s) {
       c < a !== s < 0,
     )
   }
-  const band = (m, lo, hi, o = 0, p = o, slant = false) => skin(m, -1, 1, lo, hi, o, p, slant)
-  const label = (m, a, c, lo, hi, o) => {
+  const band = (m: string, lo: number, hi: number, o = 0, p = o, slant = false) =>
+    skin(m, -1, 1, lo, hi, o, p, slant)
+  const label = (m: string, a: number, c: number, lo: number, hi: number, o: number) => {
     const start = pt(a, lo, o)[1],
       end = pt(c, lo, o)[1]
     b.grid(m, 48, 1, (u, v) => {
@@ -110,7 +128,7 @@ export function cab(b, g, s) {
       return pt((l + r) / 2, mix(lo, hi, v), o)
     })
   }
-  const edgeLine = (m, t0, t1, z, h, o, r) => {
+  const edgeLine = (m: string, t0: number, t1: number, z: number, h: number, o: number, r: number) => {
     const pts = Array.from({ length: 15 }, (_, j) => pt(mix(t0, t1, j / 14), mix(z, h, j / 14), o))
     b.path(m, pts, r)
   }
@@ -169,9 +187,9 @@ export function cab(b, g, s) {
           [0.875, 0.111],
         ],
       ],
-    ]) {
+    ] as const) {
       const count = path.length - 1
-      const point = (t, o, v) => {
+      const point = (t: number, o: number, v: number) => {
         const [z, d] = path[Math.round(v * count)]
         return pt(t, z, mix(-0.003, d, o))
       }
@@ -194,7 +212,7 @@ export function cab(b, g, s) {
       for (const [z, depth, offset] of [
         [0.217, 0.23, 0.002],
         [0.875, 0.111, 0.001],
-      ])
+      ] as const)
         b.grid(
           hue,
           10,
@@ -247,7 +265,7 @@ export function cab(b, g, s) {
         [0.49, 0.657, 0.059, 0.059, 'seal'],
         [0.657, 0.685, 0.059, 0.05, 'seal'],
         [0.685, 0.706, 0.05, 0.004, 'rubber'],
-      ]) {
+      ] as const) {
         b.grid(
           m,
           88,
@@ -273,11 +291,12 @@ export function cab(b, g, s) {
       skin('carbon', -0.61, 0.61, 0.675, 0.795, 0.026, 0.023)
       // Recessed honeycomb. Fit staggered rows to the tapered opening,
       // leaving a black margin between the outer cells and the apron.
-      const intake = (u, v, d) => pt((2 * u - 1) * (0.352 - 0.081 * v), mix(0.311, 0.684, v), d)
+      const intake = (u: number, v: number, d: number) =>
+        pt((2 * u - 1) * (0.352 - 0.081 * v), mix(0.311, 0.684, v), d)
       b.grid('rubber', 52, 5, (u, v) => intake(u, v, 0.011), s < 0)
       for (let col = 0; col < 12; col++) {
         for (let row = 0; row < 8; row++) {
-          const point = (u, r, d) => {
+          const point = (u: number, r: number, d: number) => {
             const a = u * Math.PI * 2
             const x = (1 + col * 1.5 + r * Math.cos(a)) / 18.5
             const y = (0.5 + row + 0.5 * (col % 2) + (r * Math.sin(a)) / Math.sqrt(3)) / 8.5
@@ -292,7 +311,7 @@ export function cab(b, g, s) {
         for (const [mat, inset, d] of [
           ['joint', 0, 0.013],
           ['straw', 0.005, 0.018],
-        ]) {
+        ] as const) {
           b.grid(
             mat,
             19,
@@ -419,11 +438,11 @@ export function cab(b, g, s) {
   }
 
   b.part(rear ? 'End B · lamps' : 'End A · lamps')
-  const lens = (t, z, r, off, color) => {
+  const lens: Lens = (t, z, r, off, color) => {
     const a = pt(t, z, off),
       p = pt(t + 0.001, z, off)
     const norm = newDirection(a, p, s)
-    const at = (k) => [a[0] + k * norm[0], a[1] + k * norm[1], z]
+    const at = (k: number): Vec3 => [a[0] + k * norm[0], a[1] + k * norm[1], z]
     const n = r > 0.055 ? 40 : 24
     const bright = color === 'lit'
     b.rod('rubber', at(-off - 0.013), at(0.002), r * 1.24, n)
@@ -442,7 +461,7 @@ export function cab(b, g, s) {
     const main = rear ? 'red' : 'lit'
     if (g.flex || g.urban || g.artic) {
       const line = g.urban ? 1.039 : g.artic ? 1.072 : 1.102
-      const strip = (key, a, c, h, o, dy = 0) =>
+      const strip = (key: string, a: number, c: number, h: number, o: number, dy = 0) =>
         skin(
           key,
           i * a,
@@ -467,7 +486,7 @@ export function cab(b, g, s) {
           [0.306, main],
           [0.41, main],
           [0.51, rear ? 'signal' : 'off'],
-        ])
+        ] as const)
           lens(i * t, line, 0.037, 0.026, col)
       } else {
         strip('chrome', 0.194, 0.557, 0.02, 0.025, 0.023)
@@ -496,7 +515,7 @@ export function cab(b, g, s) {
         ['rubber', 0, 0.014],
         ['gunmetal', 0.007, 0.016],
         ['piano', 0.014, 0.018],
-      ])
+      ] as const)
         b.grid(
           m,
           18,
@@ -517,11 +536,11 @@ export function cab(b, g, s) {
         [0.295, 0.038, rear ? 'signal' : 'off'],
         [0.38, 0.062, main],
         [0.467, 0.03, 'indicator'],
-      ])
+      ] as const)
         lens(t * i, 0.947, r, 0.029, col)
     } else if (g.gamma) {
       // The LF 10 has a thin chrome brow over a body-coloured lamp well.
-      const well = (u, v, offset) =>
+      const well = (u: number, v: number, offset: number) =>
         pt(
           i * mix(0.248 + 0.037 * (1 - v), 0.547 + 0.044 * v, u),
           mix(0.819, 0.985, v) + u * 0.089,
@@ -661,7 +680,7 @@ export function cab(b, g, s) {
   for (const [key, pad, width, offset] of [
     [g.gt || g.gotha ? 'frame' : 'seal', 0, 0.023, 0.024],
     ['rubber', 0.019, 0.021, 0.027],
-  ]) {
+  ] as const) {
     const top = lip - 0.016 - pad,
       lo = startGlass + pad,
       side = pane - 0.51 * pad,
@@ -682,7 +701,7 @@ export function cab(b, g, s) {
       const z = i < 0 ? lo : top
       skin(key, -side + k, side - k, Math.min(z, z - i * width), Math.max(z, z - i * width), offset)
       for (const d of both) {
-        const corner = (u, v) =>
+        const corner: Patch = (u, v) =>
           pt(
             d * (side - k + Math.cos((u * Math.PI) / 2) * (k - 0.51 * v)),
             z + i * (-radius + Math.sin((u * Math.PI) / 2) * (radius - v)),
@@ -760,7 +779,7 @@ export function cab(b, g, s) {
         for (const [a, c, r] of [
           [0.558, 0.865, 0.029],
           [0.912, 0.983, 0.009],
-        ]) {
+        ] as const) {
           if (!g.gotha) {
             const cut = g.mgt ? 2.166 : 2.218
             skin('carbon', i * a, i * c, cut, cut + 0.031, 0.021)
@@ -801,7 +820,7 @@ export function cab(b, g, s) {
             )
             for (const sign of both) {
               const center = sign < 0 ? a + r : c - r
-              const arc = (u, v, depth = 0.028) =>
+              const arc = (u: number, v: number, depth = 0.028) =>
                 pt(
                   i * (center + sign * r * (1 - v * 0.36) * Math.cos((u * Math.PI) / 2)),
                   z +
@@ -833,7 +852,7 @@ export function cab(b, g, s) {
       for (const [mat, low, high, off] of [
         ['seal', 2.421, 2.48, 0.027],
         [hue, 2.455, brow + 0.002, 0.03],
-      ]) {
+      ] as const) {
         b.grid(
           mat,
           36,
@@ -879,8 +898,8 @@ export function cab(b, g, s) {
         // Duewag has a painted tubular arm suspended from the upper pillar.
         const bracket = g.mgt ? hue : 'iron'
         const mount = pt(i * 0.889, g.mgt ? 2.695 : 1.496, 0.022)
-        const elbow = [mount[0] + s * 0.054, i * (w + 0.317), g.mgt ? 2.65 : 2.049]
-        const hub = [elbow[0] + s * 0.074, elbow[1], g.mgt ? 2.392 : 2.086]
+        const elbow: Vec3 = [mount[0] + s * 0.054, i * (w + 0.317), g.mgt ? 2.65 : 2.049]
+        const hub: Vec3 = [elbow[0] + s * 0.074, elbow[1], g.mgt ? 2.392 : 2.086]
         b.box(bracket, ...mount, 0.087, 0.092, 0.122, 0.016)
         b.path(
           bracket,
@@ -897,7 +916,7 @@ export function cab(b, g, s) {
           12,
         )
         const y = hub[1] - i * 0.107
-        const angles = [0, -s * 0.142, i * s * 0.219]
+        const angles: Vec3 = [0, -s * 0.142, i * s * 0.219]
         b.box('carbon', hub[0], y, hub[2], 0.109, 0.164, 0.371, 0.038, angles)
         b.box(
           'optic',
@@ -1048,11 +1067,11 @@ export function cab(b, g, s) {
   }
 }
 
-function wingMirror(b, s, i, a, w) {
+function wingMirror(b: Workshop, s: number, i: number, a: Vec3, w: number) {
   const [x, y, z] = a
-  const pivot = [x + s * 0.044, i * (w + 0.086), z + 0.006]
-  const arm = [x + s * 0.177, i * (w + 0.267), z - 0.019]
-  const pin = [arm[0] + s * 0.059, arm[1], z - 0.148]
+  const pivot: Vec3 = [x + s * 0.044, i * (w + 0.086), z + 0.006]
+  const arm: Vec3 = [x + s * 0.177, i * (w + 0.267), z - 0.019]
+  const pin: Vec3 = [arm[0] + s * 0.059, arm[1], z - 0.148]
   b.box('rubber', x, y, z, 0.16, 0.13, 0.179, 0.023)
   b.box('gunmetal', x, y + i * 0.062, z, 0.13, 0.035, 0.149, 0.017)
   for (const d of both)
@@ -1064,7 +1083,7 @@ function wingMirror(b, s, i, a, w) {
       6,
     )
   b.path('carbon', [a, pivot, [arm[0] - s * 0.046, arm[1] - i * 0.017, z + 0.004], arm, pin], 0.023, 12)
-  for (const [u, v, h] of [pivot, pin]) {
+  for (const [u, v, h] of [pivot, pin] as const) {
     b.rod('seal', [u, v, h - 0.039], [u, v, h + 0.034], 0.037, 16)
     b.rod('gunmetal', [u, v, h + 0.034], [u, v, h + 0.04], 0.029, 16)
     b.rod('nickel', [u, v, h + 0.04], [u, v, h + 0.045], 0.012, 6)
@@ -1072,7 +1091,15 @@ function wingMirror(b, s, i, a, w) {
   // All layers use the same local axes so the back glass seats in its gasket.
   const tilt = -s * 0.184,
     yaw = i * s * 0.285
-  const layer = (mat, d, h, depth, width, height, r) => {
+  const layer = (
+    mat: string,
+    d: number,
+    h: number,
+    depth: number,
+    width: number,
+    height: number,
+    r: number,
+  ) => {
     const along = -s * d * Math.cos(yaw)
     b.box(
       mat,
@@ -1094,13 +1121,25 @@ function wingMirror(b, s, i, a, w) {
   layer('gunmetal', -0.074, 0.104, 0.006, 0.059, 0.012, 0.002)
 }
 
-function instrument(b, s, x, y, desk, speed) {
+function instrument(b: Workshop, s: number, x: number, y: number, desk: number, speed: boolean) {
   const tilt = 0.36 * s,
     c = Math.cos(tilt),
     t = Math.sin(tilt)
-  const at = (d, w, h) => [x + s * d * c + h * t, y + w, desk + 0.154 + h * c - s * d * t]
-  const block = (mat, d, w, h, l, width, height, r = 0) =>
-    b.box(mat, ...at(d, w, h), l, width, height, r, [0, tilt, 0])
+  const at = (d: number, w: number, h: number): Vec3 => [
+    x + s * d * c + h * t,
+    y + w,
+    desk + 0.154 + h * c - s * d * t,
+  ]
+  const block = (
+    mat: string,
+    d: number,
+    w: number,
+    h: number,
+    l: number,
+    width: number,
+    height: number,
+    r = 0,
+  ) => b.box(mat, ...at(d, w, h), l, width, height, r, [0, tilt, 0])
   block('gunmetal', 0, 0, 0, 0.092, 0.357, 0.244, 0.019)
   block('carbon', -0.047, 0, 0, 0.021, 0.346, 0.225, 0.009)
   b.grid(b.label(speed ? 'speed' : 'status', 'instruments'), 1, 1, (u, v) =>
@@ -1131,7 +1170,7 @@ function instrument(b, s, x, y, desk, speed) {
   block('frame', 0.051, 0, -0.012, 0.003, 0.042, 0.016)
 }
 
-function newDirection(a, p, s) {
+function newDirection(a: Vec3, p: Vec3, s: number) {
   const x = p[1] - a[1],
     y = a[0] - p[0],
     r = Math.hypot(x, y)

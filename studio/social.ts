@@ -1,7 +1,8 @@
 import { createCanvas, GlobalFonts, loadImage } from '@napi-rs/canvas'
+import type { Plugin } from 'vite'
 import { fileURLToPath } from 'node:url'
-import { cars } from '../src/fleet.js'
-import { metadata, reviewPath, tramPath } from '../src/links.js'
+import { cars, type Car } from '../src/fleet.ts'
+import { metadata, reviewPath, tramPath } from '../src/links.ts'
 
 const inter = fileURLToPath(
   import.meta.resolve('@fontsource-variable/inter/files/inter-latin-wght-normal.woff2'),
@@ -10,7 +11,7 @@ GlobalFonts.registerFromPath(inter, 'Card')
 
 // Use the same transparent vehicle prints as the loading screen. Leave the
 // raised pantograph clear of the title and put route badges opposite the cab.
-async function card(car) {
+async function card(car: Car) {
   const image = await loadImage(`public/previews/${car.id}-large.webp`)
   const canvas = createCanvas(1280, 640)
   const ctx = canvas.getContext('2d')
@@ -28,7 +29,16 @@ async function card(car) {
   ctx.imageSmoothingQuality = 'high'
   ctx.drawImage(image, 640 + x - 720 * scale, 320 + y - 316 * scale, 1440 * scale, 632 * scale)
 
-  function badge(text, left, top, width, height, color, background, outline = false) {
+  function badge(
+    text: string,
+    left: number,
+    top: number,
+    width: number,
+    height: number,
+    color: string,
+    background: string,
+    outline = false,
+  ) {
     ctx.beginPath()
     ctx.roundRect(left, top, width, height, 7)
     ctx.fillStyle = background
@@ -64,23 +74,25 @@ async function card(car) {
   return canvas.encode('png')
 }
 
-function escape(value) {
+function escape(value: string) {
   return value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;')
 }
 
 // Use the finished Vite HTML so all pages reference the same hashed bundles.
-function page(html, tags) {
+function page(html: string, tags: Record<string, string>) {
   return html
     .replace(/<title>.*?<\/title>/, () => `<title>${escape(tags['og:title'])}</title>`)
-    .replace(/(<link rel="canonical" href=")[^"]*/, (_, prefix) => prefix + tags['og:url'])
-    .replace(/(<meta\s+(?:name|property)="([^"]+)"\s+content=")[^"]*/g, (original, prefix, key) =>
-      Object.hasOwn(tags, key) ? prefix + escape(tags[key]) : original,
+    .replace(/(<link rel="canonical" href=")[^"]*/, (_, prefix: string) => prefix + tags['og:url'])
+    .replace(
+      /(<meta\s+(?:name|property)="([^"]+)"\s+content=")[^"]*/g,
+      (original, prefix: string, key: string) =>
+        Object.hasOwn(tags, key) ? prefix + escape(tags[key]) : original,
     )
 }
 
-export function socialPages() {
-  const pages = new Map()
-  const images = new Map()
+export function socialPages(): Plugin {
+  const pages = new Map<string, { template: string; tags: Record<string, string> }>()
+  const images = new Map<string, Car>()
   for (const car of cars) {
     pages.set(tramPath(car.id), { template: 'index.html', tags: metadata(car) })
     pages.set(reviewPath(car.id), { template: 'review.html', tags: metadata(car, true) })
@@ -91,25 +103,27 @@ export function socialPages() {
     enforce: 'post',
     configureServer(server) {
       server.middlewares.use(async (req, res, next) => {
-        const path = req.url.split('?')[0]
+        const path = req.url!.split('?')[0]
         const entry = pages.get(path)
         if (entry) req.url = '/' + entry.template
         if (!images.has(path)) return next()
         try {
           res.setHeader('Content-Type', 'image/png')
-          res.end(await card(images.get(path)))
+          res.end(await card(images.get(path)!))
         } catch (error) {
           next(error)
         }
       })
     },
     transformIndexHtml(html, { originalUrl }) {
-      const entry = pages.get(originalUrl?.split('?')[0])
+      const entry = pages.get(originalUrl?.split('?')[0] ?? '')
       return entry ? page(html, entry.tags) : html
     },
     async generateBundle(_, bundle) {
       for (const [path, { template, tags }] of pages) {
-        const source = page(bundle[template].source, tags)
+        const entry = bundle[template]
+        if (entry?.type !== 'asset') throw Error(`Missing ${template}`)
+        const source = page(String(entry.source), tags)
         this.emitFile({ type: 'asset', fileName: path.slice(1) + '.html', source })
       }
       for (const [path, car] of images) {

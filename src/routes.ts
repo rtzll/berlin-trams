@@ -1,6 +1,12 @@
+import type { Car } from './fleet.ts'
+
 // One ordered list per starting point, including both ends. See REFERENCES.md
 // for the direction, timetable editions and historical network maps.
-const route = (year, ...branches) => ({ year, branches })
+export interface Route {
+  year: number
+  branches: string[][]
+}
+const route = (year: number, ...branches: string[][]): Route => ({ year, branches })
 
 const zingster = ['Zingster Straße', 'Zingster Straße/Ribnitzer Straße', 'Ahrenshooper Straße']
 const gehrensee = [
@@ -18,7 +24,7 @@ const alexanderplatz = [
   'Spandauer Straße/Marienkirche',
   'S Hackescher Markt',
 ]
-const m4 = (year) => {
+const m4 = (year: number) => {
   const shared = [
     'Prerower Platz',
     'Hansastraße/Malchower Weg',
@@ -48,7 +54,7 @@ const m4 = (year) => {
 const landsberger = 'Landsberger Allee/Petersburger Straße'
 const friedrichshain = ['Klinikum im Friedrichshain', 'Platz der Vereinten Nationen', 'Büschingstraße']
 const hauptbahnhof = ['U Naturkundemuseum', 'Invalidenpark', 'S+U Hauptbahnhof']
-const m5 = (year) => [
+const m5 = (year: number) => [
   ...gehrensee,
   year === 2013 ? 'Hauptstraße/Rhinstraße' : 'Alt-Hohenschönhausen',
   'Oberseestraße',
@@ -113,7 +119,7 @@ const m6 = [
   ...friedrichshain,
   ...alexanderplatz,
 ]
-const m8Extra = (year) => [
+const m8Extra = (year: number) => [
   ...ahrensfelde,
   'Jan-Petersen-Straße',
   'Alt-Marzahn',
@@ -259,7 +265,7 @@ const woltersdorf = [
   'Woltersdorf, Schleuse',
 ]
 
-const current = {
+const current: Record<string, Route> = {
   M4: m4(2026),
   M5: route(2026, [
     ...m5(2026),
@@ -541,7 +547,7 @@ const pankow = [
   'S Oranienburger Straße',
   ...kupfergraben,
 ]
-const archive = {
+const archive: Record<string, Record<string, Route>> = {
   kt4: { M6: route(2021, m6Extra), M8: route(2021, m8Extra(2021)) },
   f6e: { M5: route(2013, m5(2013)) },
   gotha: { 87: route(2024, woltersdorf) },
@@ -649,6 +655,6 @@ const archive = {
   },
 }
 
-export function routeFor(car, line) {
+export function routeFor(car: Car, line: string): Route {
   return (car.group === 'Archive' ? archive[car.id] : current)[line]
 }

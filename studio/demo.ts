@@ -20,30 +20,32 @@ try {
     reducedMotion: 'reduce',
   })
   // Expose the camera only in this Playwright page.
-  await page.route('**/src/app.js*', async (route) => {
+  await page.route('**/src/app.ts*', async (route) => {
     const response = await route.fetch()
     await route.fulfill({ response, body: (await response.text()) + '\nwindow.camera = () => view' })
   })
-  await page.goto(server.resolvedUrls.local[0] + 'urbanliner?line=M4')
+  await page.goto(server.resolvedUrls!.local[0] + 'urbanliner?line=M4')
   await page.waitForSelector('.stage.rendered:not(.loading)')
   await page.evaluate(async () => {
     await document.fonts.ready
-    await Promise.all([...document.querySelectorAll('#rail img')].map((image) => image.decode()))
+    await Promise.all(
+      [...document.querySelectorAll<HTMLImageElement>('#rail img')].map((image) => image.decode()),
+    )
     const v = window.camera()
-    const ease = (x) => (1 - Math.cos(Math.PI * Math.min(1, Math.max(0, x)))) / 2
-    window.pose = (time) => {
+    const ease = (x: number) => (1 - Math.cos(Math.PI * Math.min(1, Math.max(0, x)))) / 2
+    window.pose = (time: number) => {
       // Start and finish on a full tram. Match both windscreens at the cut.
       const t = time < 4 ? time : 8 - time
       const move = ease((t - 1.25) / 1.7)
       const arc = ease((t - 0.18) / 3.65)
       // Approach both cabs from the door side of the one-way GT6O.
-      const wide = v.car.oneWay ? 0.96 : 1.17
+      const wide = v.car!.oneWay ? 0.96 : 1.17
       const yaw = -Math.PI + wide + (1.27 - wide) * arc - 0.36 * Math.sin(Math.PI * arc)
       const pitch = 0.099 + 0.062 * Math.sin(Math.PI * arc) - 0.05 * arc
       Object.assign(v.state, { yaw, pitch, zoom: 1, dx: 0, dy: 0 })
       if (move) {
-        const point = v.camera.position.clone().set(1.7 - v.car.length / 2, 1.72, 0)
-        v.draw({ point, span: v.car.oneWay ? 4.42 : 4.24 })
+        const point = v.camera.position.clone().set(1.7 - v.car!.length / 2, 1.72, 0)
+        v.draw({ point, span: v.car!.oneWay ? 4.42 : 4.24 })
         const { zoom, dx, dy } = v.state
         Object.assign(v.state, { zoom: 1 + (zoom - 1) * move, dx: dx * move, dy: dy * move })
       }
@@ -58,7 +60,7 @@ try {
     await page.evaluate((t) => window.pose(t), frame / fps)
     await page.screenshot({ path: join(dir, `${frame}.png`) })
   }
-  const encode = (...args) =>
+  const encode = (...args: string[]) =>
     execFileSync('ffmpeg', ['-loglevel', 'error', '-y', ...args], { stdio: 'inherit' })
   const frames = ['-framerate', String(fps), '-i', join(dir, '%d.png')]
   encode(

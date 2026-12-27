@@ -2,8 +2,8 @@
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
 import { mkdir, writeFile } from 'node:fs/promises'
-import { cars } from '../src/fleet.js'
-import { layout } from './layout.js'
+import { cars } from '../src/fleet.ts'
+import { layout } from './layout.ts'
 
 const [run = 'proof', ...ids] = process.argv.slice(2)
 const dir = `.study/${run}`
@@ -14,18 +14,27 @@ const browser = await chromium.launch({ channel: 'chrome' })
 try {
   const page = await browser.newPage()
   page.on('pageerror', console.error)
-  await page.goto(server.resolvedUrls.local[0] + 'studio/preview.html')
+  await page.goto(server.resolvedUrls!.local[0] + 'studio/preview.html')
   await page.evaluate(async () => {
-    const { Viewer } = await import('/src/viewer.js')
-    window.v = new Viewer(document.querySelector('canvas'))
+    const { Viewer } = await import('/src/viewer.ts')
+    window.v = new Viewer(document.querySelector('canvas')!, () => {}, { pixelRatio: 1 })
     v.observe.disconnect()
-    v.renderer.setPixelRatio(1)
   })
   for (const car of cars.filter((c) => !ids.length || ids.includes(c.id))) {
     const { half, openings, panto, bogies } = layout(car)
     const side = car.oneWay ? -1 : 1
     // View, width, height, target X/Y, camera direction, vertical field in m, glazing zoom
-    const shots = [
+    type Shot = [
+      key: string,
+      width: number,
+      height: number,
+      x: number,
+      y: number,
+      direction: [number, number, number],
+      span: number,
+      zoom: number,
+    ]
+    const shots: Shot[] = [
       ['cab', 864, 864, 1.03 - half, 1.81, [-1, 0.13, 0.62 * side], 4.35, 1],
       ['end', 640, 800, half - 0.2, 1.82, [1, 0.03, -0.15 * side], 4.13, 2.8],
       ['side', 1320, 720, (openings[0] + bogies[0]) / 2, 1.69, [-0.12, 0.04, -1], 3.93, 3.4],

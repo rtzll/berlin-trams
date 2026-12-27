@@ -7,12 +7,12 @@ if (!first) throw Error('Missing tram manifest')
 const staging = C.scene
 if (D.scenes.length !== 1 || D.objects.length > 0) throw Error('Start with an empty Blender session.')
 
-function link(collection, name, data) {
+function link(collection: Baku.Group, name: string, data: object) {
   const o = D.objects.new(name, data)
   collection.objects.link(o)
   return o
 }
-function studio(scene, car, collection) {
+function studio(scene: Baku.Scene, car: (typeof manifest)[number], collection: Baku.Group) {
   const L = car.length,
     w = car.width / 2
   const v = car.oneWay ? 1 : -1
@@ -24,8 +24,8 @@ function studio(scene, car, collection) {
   cam.rotation_euler = rot.to_euler()
   scene.camera = cam
   const aspect = 2.1
-  const proj = []
-  function add(x, y, z) {
+  const proj: [number, number][] = []
+  function add(x: number, y: number, z: number) {
     const p = rot.inverted().matmul(Vector([x, y, z]).sub(eye))
     proj.push([p.x / -p.z, p.y / -p.z])
   }
@@ -58,7 +58,14 @@ function studio(scene, car, collection) {
   scene.world = world
   world.node_tree.nodes.get('Background').inputs.get('Color').default_value = [0.62, 0.672, 0.735, 1]
   world.node_tree.nodes.get('Background').inputs.get('Strength').default_value = 0.65
-  function softbox(name, at, size, width, power, colour) {
+  function softbox(
+    name: string,
+    at: [number, number, number],
+    size: number,
+    width: number,
+    power: number,
+    colour: [number, number, number],
+  ) {
     const data = D.lights.new(name, 'AREA')
     data.shape = 'RECTANGLE'
     data.size = size
@@ -88,10 +95,10 @@ function studio(scene, car, collection) {
   ground.hide_select = true
   ground.display_type = 'WIRE'
 }
-function backdrop(mesh, v) {
-  const verts = [],
-    faces = []
-  const row = (y, z) => {
+function backdrop(mesh: Baku.Mesh, v: number) {
+  const verts: [number, number, number][] = [],
+    faces: number[][] = []
+  const row = (y: number, z: number) => {
     const n = verts.length
     verts.push([v * 200, y * v, z - 0.011], [-v * 200, y * v, z - 0.011])
     if (n) faces.push([n - 2, n - 1, n + 1, n])
@@ -105,7 +112,7 @@ function backdrop(mesh, v) {
   mesh.from_pydata(verts, [], faces)
   for (const face of Array.from(mesh.polygons)) face.use_smooth = true
 }
-const checks = []
+const checks: [id: string, sections: number, objects: number, warnings: number][] = []
 for (const [i, car] of manifest.entries()) {
   const name = prefix + car.code + (car.variant ? ' · ' + car.variant : '') + ' · ' + car.number
   const scene = i === 0 ? staging : D.scenes.new(name)
@@ -153,7 +160,13 @@ for (const [i, car] of manifest.entries()) {
 C.window.scene = staging
 // Render before enabling texture view: that viewport requests additional UV
 // layers in Blender's temporary scene mask, which a render worker discards.
-const out = { checks, images: D.images.length, objects: D.objects.length }
+const out: {
+  checks: typeof checks
+  images: number
+  objects: number
+  render?: string
+  saved?: unknown
+} = { checks, images: D.images.length, objects: D.objects.length }
 if (proof) {
   await ba.render.frame({
     path: proof.replace('.png', '-workbench.png'),
@@ -203,4 +216,5 @@ for (const [i, image] of Array.from(D.images).entries()) {
   }
 }
 if (save) out.saved = await ba.session.save({ path: save, compress: true })
-return out
+// The last expression is the script result.
+out

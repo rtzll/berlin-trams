@@ -1,32 +1,36 @@
-import { Vector3, Triangle, Line3 } from 'three'
+import { Vector3, Triangle, Line3, type PerspectiveCamera, type Ray } from 'three'
+import type { Layout } from '../studio/layout.ts'
 
 // A projected box around the entire vehicle leaves empty space above the
 // roof and beyond the far cab. Instead, pan over a tapered body and follow
 // the collector arms separately. This needs no per-frame mesh raycasts.
-export function framing(g, axles) {
-  const points = []
-  const faces = []
-  const lines = []
-  const anchors = []
-  function point(x, y, z) {
+type Point = [number, number, number]
+type Section = [Vector3, Vector3, Vector3, Vector3]
+
+export function framing(g: Layout, axles: number[]) {
+  const points: { world: Vector3; projected: Vector3 }[] = []
+  const faces: Triangle[] = []
+  const lines: Line3[] = []
+  const anchors: Line3[] = []
+  function point(x: number, y: number, z: number) {
     const projected = new Vector3()
     points.push({ world: new Vector3(x, y, z), projected })
     return projected
   }
-  function quad(a, b, c, d) {
+  function quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3) {
     faces.push(new Triangle(a, b, c), new Triangle(a, c, d))
   }
-  function arm(a, b) {
+  function arm(a: Point, b: Point) {
     anchors.push(new Line3(new Vector3(...a), new Vector3(...b)))
     lines.push(new Line3(point(...a), point(...b)))
   }
-  function join(a, b) {
+  function join(a: Section, b: Section) {
     for (let i = 0; i < 4; i++) {
       const j = (i + 1) % 4
       quad(a[i], a[j], b[j], b[i])
     }
   }
-  function section(x, w, top, rake = 0) {
+  function section(x: number, w: number, top: number, rake = 0): Section {
     return [
       point(x, g.base + 0.06, -w),
       point(x, g.base + 0.06, w),
@@ -36,7 +40,7 @@ export function framing(g, axles) {
   }
   const sides = [-1, 1]
   const body = sides.map((s) => section(s * (g.half - g.depth), g.w - 0.06, g.height - 0.13))
-  join(...body)
+  join(body[0], body[1])
   const rake = g.urban || g.gamma ? 0.66 : 0.23
   for (const [i, s] of sides.entries()) {
     const end = section(s * (g.half - 0.05), g.w * 0.53, g.brow, s * rake)
@@ -52,7 +56,11 @@ export function framing(g, axles) {
   const height = g.height + 2.25
   arm([tip, height, -0.98], [tip, height, 0.98])
   for (const s of sides) {
-    const elbow = [g.panto + (g.gotha ? s * 1.09 : 1.026), g.height + 1.16, g.gotha ? s * 0.435 : 0]
+    const elbow: Point = [
+      g.panto + (g.gotha ? s * 1.09 : 1.026),
+      g.height + 1.16,
+      g.gotha ? s * 0.435 : 0,
+    ]
     arm([g.panto, g.height, 0], elbow)
     arm(elbow, [tip, height, s * 0.64])
   }
@@ -63,7 +71,7 @@ export function framing(g, axles) {
   const best = new Vector3()
   // A tap can miss a narrow collector by a few pixels. Also keep a usable
   // depth for orbits and swaps when the centre falls between the struts.
-  function anchor(ray, tolerance) {
+  function anchor(ray: Ray, tolerance: number) {
     let distance = Infinity
     for (const { start, end } of anchors) {
       const d = ray.distanceSqToSegment(start, end, near)
@@ -74,7 +82,23 @@ export function framing(g, axles) {
     }
     return distance <= (tolerance * best.distanceTo(ray.origin)) ** 2 ? best.clone() : null
   }
-  function limitPan(camera, state, midX, midY) {
+  // Shared scratch for limitPan, which runs on every zoomed frame.
+  let distance = 0
+  let reach = 0
+  function consider() {
+    const d = near.lengthSq()
+    if (d < distance) {
+      distance = d
+      best.copy(near)
+    }
+    return d <= reach
+  }
+  function limitPan(
+    camera: PerspectiveCamera,
+    state: { dx: number; dy: number },
+    midX: number,
+    midY: number,
+  ) {
     const { aspect, zoom } = camera
     // The camera still has its unzoomed projection here. Measure distances
     // in screen heights so diagonal swipes can slide along the body.
@@ -87,15 +111,8 @@ export function framing(g, axles) {
       )
     }
     const margin = 0.2 * Math.min(aspect, 1)
-    let distance = Infinity
-    const consider = () => {
-      const d = near.lengthSq()
-      if (d < distance) {
-        distance = d
-        best.copy(near)
-      }
-      return d <= margin * margin
-    }
+    reach = margin * margin
+    distance = Infinity
     for (const face of faces) {
       face.closestPointToPoint(origin, near)
       if (consider()) return

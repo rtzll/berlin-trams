@@ -1,6 +1,6 @@
-import { history, lines, selection } from './fleet.js'
+import { history, lines, selection } from './fleet.ts'
 
-const families = {
+const families: Record<string, string> = {
   mgt: 'Duewag MGT6D',
   flex: 'Flexity Berlin',
   artic: 'ForCity Smart',
@@ -10,8 +10,8 @@ const families = {
   tatra: 'Tatra',
   urban: 'Urbanliner',
 }
-const pages = {
-  line: lines.map((line) => [`line-${line}`, line]),
+const pages: Record<string, [id: string, label: string][]> = {
+  line: lines.map((line): [string, string] => [`line-${line}`, line]),
   model: Object.entries(families).map(([id, name]) => [`model-${id}`, name]),
   year: history.map(([year, title]) => [String(year), title]),
   fleet: [
@@ -20,9 +20,9 @@ const pages = {
     ['Archive', 'Archive'],
   ],
 }
-const prefix = { year: 'Year ', line: 'Line ' }
+const prefix: Record<string, string> = { year: 'Year ', line: 'Line ' }
 
-function option(page, [id, label]) {
+function option(page: string, [id, label]: [string, string]) {
   const check = '<i data-lucide="check"></i>'
   if (page === 'line') return `<button data-filter="${id}" aria-label="Line ${label}">${label}</button>`
   if (page === 'year') return `<button data-filter="${id}"><b>${id}</b>${label}${check}</button>`
@@ -30,8 +30,8 @@ function option(page, [id, label]) {
   return `<button data-filter="${id}" aria-label="${label}, ${count} ${count === 1 ? 'tram' : 'trams'}">${label}${check}<small>${count}</small></button>`
 }
 
-export function setupPicker(trigger, choose) {
-  const panel = trigger.popoverTargetElement
+export function setupPicker(trigger: HTMLButtonElement, choose: (filter: string) => void) {
+  const panel = trigger.popoverTargetElement as HTMLElement
   panel.innerHTML = `
     <div data-page="main">
       <button data-filter="all">All trams<i data-lucide="check"></i></button>
@@ -54,15 +54,16 @@ export function setupPicker(trigger, choose) {
       )
       .join('')}`
 
-  function show(page) {
-    for (const section of panel.children) section.hidden = section.dataset.page !== page
+  function show(page: string) {
+    for (const section of panel.children as HTMLCollectionOf<HTMLElement>)
+      section.hidden = section.dataset.page !== page
     panel.scrollTop = 0
   }
   panel.addEventListener('beforetoggle', (event) => {
     if (event.newState === 'open') show('main')
   })
   panel.addEventListener('click', (event) => {
-    const button = event.target.closest('button')
+    const button = (event.target as Element).closest('button')
     if (!button) return
     const { open, filter } = button.dataset
     if (filter) {
@@ -70,25 +71,25 @@ export function setupPicker(trigger, choose) {
       choose(filter)
     } else if (open) {
       show(open)
-      panel.querySelector(`[data-page="${open}"] [data-back]`).focus()
+      panel.querySelector<HTMLElement>(`[data-page="${open}"] [data-back]`)!.focus()
     } else {
-      const { page } = button.parentElement.dataset
+      const page = button.parentElement!.dataset.page!
       show('main')
-      panel.querySelector(`[data-open="${page}"]`).focus()
+      panel.querySelector<HTMLElement>(`[data-open="${page}"]`)!.focus()
     }
   })
 
-  return function update(filter) {
+  return function update(filter: string) {
     let title = 'All trams'
-    for (const button of panel.querySelectorAll('[data-filter]'))
+    for (const button of panel.querySelectorAll<HTMLElement>('[data-filter]'))
       button.setAttribute('aria-pressed', String(button.dataset.filter === filter))
     for (const [page, entries] of Object.entries(pages)) {
       const active = entries.find(([id]) => id === filter)
       const value = active && (page === 'year' ? filter : active[1])
-      panel.querySelector(`[data-open="${page}"] small`).textContent = value || ''
+      panel.querySelector(`[data-open="${page}"] small`)!.textContent = value || ''
       if (value) title = (prefix[page] || '') + value
     }
-    trigger.querySelector('span').textContent = title
+    trigger.querySelector('span')!.textContent = title
     trigger.setAttribute('aria-label', `Filter trams: ${title}`)
   }
 }

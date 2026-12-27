@@ -60,6 +60,7 @@ Open the URL Vite prints. The models, routes, typeface and icons are served loca
 | `npm run models -- f8z`        | Rebuild one editable GLB and its viewer file. Omit the ID to rebuild the fleet.                         |
 | `npm run previews -- f8z`      | Refresh the thumbnail and both loading previews in Chrome.                                              |
 | `npm run inspect -- proof f8z` | Render five detail views for comparison in `.study/proof/`.                                             |
+| `npm run typecheck`            | Check the TypeScript in `src/` and `studio/`.                                                           |
 | `npm test`                     | Validate both model formats, check rendering budgets and exercise the viewer in Chrome with Playwright. |
 | `npm run build`                | Build the static site in `dist/`. Run `npm run preview` to serve it locally.                            |
 | `npm run demo`                 | Capture the M4 comparison in Chrome and encode the GIF and MP4 with FFmpeg and Gifsicle.                |
@@ -87,13 +88,13 @@ Cloudflare Workers Builds watches `main` on GitHub. Each push runs `npm run buil
 
 The build generates one 1280 × 640 social image per tram from the large loading previews. Each tram and its comparison page include the preview metadata in the HTML, so link previews work without JavaScript. The homepage and review index keep the archive cover.
 
-To host a fork, change the Worker name and domain in [cloudflare.config.ts](cloudflare.config.ts) and update the site URLs in the HTML, documentation, [notices](public/NOTICE.txt) and [model attribution](studio/mesh.js). Run `npm run build` and `npm run deploy -- --dry-run` to check the deployment locally.
+To host a fork, change the Worker name and domain in [cloudflare.config.ts](cloudflare.config.ts) and update the site URLs in the HTML, documentation, [notices](public/NOTICE.txt) and [model attribution](studio/mesh.ts). Run `npm run build` and `npm run deploy -- --dry-run` to check the deployment locally.
 
 ## Contribute
 
 Found a missing panel or a stop in the wrong order? Include the vehicle ID, year and a link to a drawing, photograph or timetable. Mark estimates as such and link to third-party material at its source.
 
-The [catalogue](src/fleet.js) and [stop lists](src/routes.js) drive the picker and line badges. For geometry, start with [dimensions](studio/layout.js), [bodywork](studio/body.js) or [cabs](studio/cab.js). Regenerate affected previews and run `npm test` before submitting a change.
+The [catalogue](src/fleet.ts) and [stop lists](src/routes.ts) drive the picker and line badges. For geometry, start with [dimensions](studio/layout.ts), [bodywork](studio/body.ts) or [cabs](studio/cab.ts). Regenerate affected previews and run `npm test` before submitting a change.
 
 ## License
 

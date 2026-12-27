@@ -1,6 +1,6 @@
 import { defineConfig } from 'vite'
-import { prepareFleet } from './studio/build.js'
-import { socialPages } from './studio/social.js'
+import { prepareFleet } from './studio/build.ts'
+import { socialPages } from './studio/social.ts'
 
 export default defineConfig(async ({ isPreview }) => {
   if (!isPreview) await prepareFleet()

@@ -1,13 +1,13 @@
-import { cars } from '../src/fleet.js'
-import { layout } from './layout.js'
-import { Workshop } from './mesh.js'
-import { body } from './body.js'
-import { cab } from './cab.js'
-import { bellows } from './equipment.js'
+import { cars, type Car } from '../src/fleet.ts'
+import { layout } from './layout.ts'
+import { Workshop } from './mesh.ts'
+import { body } from './body.ts'
+import { cab } from './cab.ts'
+import { bellows } from './equipment.ts'
 import { mkdir, stat } from 'node:fs/promises'
-import { packFleet } from './stream.js'
+import { packFleet } from './stream.ts'
 
-async function build(car, path) {
+async function build(car: Car, path: string) {
   const g = layout(car),
     b = new Workshop(car)
   b.scene.setExtras({ axles: [] })
@@ -25,7 +25,7 @@ async function build(car, path) {
 export async function prepareFleet(fleet = cars, force = false) {
   await mkdir('public/models', { recursive: true })
   const sources = ['build', 'layout', 'mesh', 'body', 'cab', 'equipment', 'fittings', 'ambient']
-  const files = ['src/fleet.js', 'package-lock.json', ...sources.map((name) => `studio/${name}.js`)]
+  const files = ['src/fleet.ts', 'package-lock.json', ...sources.map((name) => `studio/${name}.ts`)]
   const revision = Math.max(
     ...(await Promise.all(files.map((file) => stat(file)))).map((s) => s.mtimeMs),
   )

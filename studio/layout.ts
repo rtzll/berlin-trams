@@ -1,8 +1,53 @@
 // All stations are metres relative to the midpoint. Numbers with factory
 // callouts are distinguished from fitted dimensions in REFERENCES.md.
-export function layout(car) {
+import type { Car } from '../src/fleet.ts'
+
+export interface Door {
+  x: number
+  width: number
+  single: boolean
+}
+export interface Layout extends Car {
+  w: number
+  half: number
+  base: number
+  sill: number
+  top: number
+  brow: number
+  height: number
+  radius: number
+  pitch: number
+  floor: number
+  mouth: number
+  depth: number
+  doorWidth: number
+  hue: string
+  skirt: string
+  cap: string
+  gap: number
+  ledge: number
+  gt: boolean
+  urban: boolean
+  flex: boolean
+  gotha: boolean
+  tatra: boolean
+  gamma: boolean
+  mgt: boolean
+  artic: boolean
+  high: boolean
+  lowRoof: boolean
+  joints: number[]
+  bogies: number[]
+  openings: number[]
+  panto: number
+  starts: number[]
+  ends: number[]
+  doorSet: (side: number) => Door[]
+}
+
+export function layout(car: Car): Layout {
   const { family: f, id, length: L, width, sections } = car
-  const g = {
+  const g: Layout = {
     ...car,
     w: width / 2,
     half: L / 2,
@@ -32,6 +77,13 @@ export function layout(car) {
     artic: f === 'artic',
     high: f === 'tatra' || f === 'gotha',
     lowRoof: f === 'gt' && !id.endsWith('99'),
+    joints: [],
+    bogies: [],
+    openings: [],
+    panto: 0,
+    starts: [],
+    ends: [],
+    doorSet: () => [],
   }
   switch (f) {
     case 'flex':

@@ -1,16 +1,52 @@
+export type Family = 'flex' | 'urban' | 'gt' | 'gamma' | 'mgt' | 'artic' | 'tatra' | 'gotha'
+export type Group = 'BVG' | 'Regional' | 'Archive'
+
+export type Rating = [
+  before: number,
+  critique: string,
+  after: number,
+  changes: string,
+  remaining: string,
+]
+
+export interface Car {
+  id: string
+  code: string
+  name: string
+  maker: string
+  family: Family
+  year: string
+  number: string
+  variant?: string
+  length: number
+  width: number
+  gauge: number
+  sections: number
+  doors: number
+  oneWay?: boolean
+  original?: boolean
+  amber?: boolean
+  group: Group
+  sign: string
+  story: string
+  note?: string
+  ref: string
+  lines: string[]
+}
+
 // Numbers and signs describe the model. Line examples apply to its class.
 const register = 'https://www.tram-info.de/wagenp/'
 const flex = {
   name: 'Flexity Berlin',
   maker: 'Bombardier',
-  family: 'flex',
+  family: 'flex' as const,
   year: '2008',
   width: 2.4,
   ref: 'https://ifs-design.de/en/references/tram-flexity-berlin-bombardier/',
 }
 const gt = {
   name: 'GT6N',
-  family: 'gt',
+  family: 'gt' as const,
   maker: 'AEG / Adtranz',
   width: 2.3,
   length: 26.8,
@@ -18,7 +54,9 @@ const gt = {
   doors: 4,
   ref: 'https://www.strassenbahn-online.de/Betriebshof/LF100/GT6N_Berlin/index.html',
 }
-export const cars = [
+type Entry = Omit<Car, 'group' | 'gauge' | 'ref'> & Partial<Pick<Car, 'group' | 'gauge' | 'ref'>>
+
+const entries: Entry[] = [
   {
     ...flex,
     id: 'f8z',
@@ -323,7 +361,8 @@ export const cars = [
       'Air conditioning arrived with the higher roofline. This batch of 30 cars became 2216–2245 during the computer and radio upgrade.',
     lines: ['M4', '13'],
   },
-].map((c) => ({
+]
+export const cars: Car[] = entries.map((c) => ({
   group: 'BVG',
   gauge: 1.435,
   ...c,
@@ -332,7 +371,7 @@ export const cars = [
 
 // Midpoints well away from conversion windows. These are service classes in
 // each period; photographs, advertising and vehicle numbers span several years.
-export const history = [
+export const history: [year: number, title: string, text: string, ids: string][] = [
   [
     1997,
     'Low floors arrive',
@@ -370,7 +409,11 @@ export const history = [
     'ubl f8z gt6u gamma mgt gt98 f6z f8e gt6o gt99 ktnf artic',
   ],
 ]
-const byId = (id) => cars.find((c) => c.id === id)
+function byId(id: string): Car {
+  const car = cars.find((c) => c.id === id)
+  if (!car) throw Error(`Unknown tram: ${id}`)
+  return car
+}
 const order = 'f8z gt6u ubl kt4 gamma artic f6z gt98 mgt gt6o f8e gt99 ktnf gotha f6e gtn gtz98 gtz99'
   .split(' ')
   .map(byId)
@@ -380,7 +423,7 @@ export const lines = [...new Set(cars.flatMap((c) => c.lines))].sort((a, b) => {
   return metro || a.localeCompare(b, 'en', { numeric: true })
 })
 
-export function selection(filter = 'all') {
+export function selection(filter: string | number = 'all'): Car[] {
   filter = String(filter)
   if (filter === 'all') return order.slice()
   const era = history.find(([y]) => String(y) === filter)

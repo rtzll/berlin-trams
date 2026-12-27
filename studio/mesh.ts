@@ -3,10 +3,21 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
-import { Document, NodeIO, VertexLayout } from '@gltf-transform/core'
+import {
+  Document,
+  NodeIO,
+  VertexLayout,
+  type Accessor,
+  type Buffer as Binary,
+  type Material,
+  type Node,
+  type Scene,
+  type TypedArray,
+} from '@gltf-transform/core'
 import { createCanvas, GlobalFonts, Path2D } from '@napi-rs/canvas'
+import type { Car } from '../src/fleet.ts'
 import { fileURLToPath } from 'node:url'
-import { ambient } from './ambient.js'
+import { ambient } from './ambient.ts'
 
 // Keep destination signs legible on build machines without desktop fonts.
 const inter = fileURLToPath(
@@ -16,8 +27,25 @@ for (const family of ['Arial', 'Helvetica', 'Georgia']) {
   if (!GlobalFonts.has(family)) GlobalFonts.registerFromPath(inter, family)
 }
 
+export type Vec3 = [x: number, y: number, z: number]
+// A surface from two parameters in 0..1.
+export type Patch = (u: number, v: number) => Vec3
+export interface Channel {
+  pos: number[]
+  norm: number[]
+  faces: number[]
+  uv: number[]
+  mat: Material
+  colors?: Uint8Array<ArrayBuffer>
+}
+export interface Part {
+  name: string
+  group: Node
+  channels: Map<string, Channel>
+}
+
 // sRGB, roughness, metallic, opacity, emission
-const paint = {
+const paint: Record<string, [color: number, r?: number, m?: number, a?: number, e?: number]> = {
   taxi: [0xffc500, 0.235, 0.045],
   sun: [0xffcb22, 0.25, 0.05],
   porcelain: [0xf8f9fa, 0.32, 0.045],
@@ -66,46 +94,54 @@ const paint = {
   rail: [0xffb821, 0.37, 0.09],
   copper: [0x965839, 0.38, 0.55],
 }
-const V = (p) => new T.Vector3(...p)
-const vecs = (a) => new Float32Array(a)
+const V = (p: Vec3) => new T.Vector3(...p)
+const vecs = (a: number[]) => new Float32Array(a)
 export const both = [-1, 1]
 const cube = new T.BoxGeometry()
-const cyl = new Map()
-const rounds = new Map()
-const mix = (a, b, t) => a + (b - a) * t
+const cyl = new Map<number, T.BufferGeometry>()
+const rounds = new Map<string, T.BufferGeometry>()
+const mix = (a: number, b: number, t: number) => a + (b - a) * t
 const bear = new Path2D(
   'M106 78L88 73L88 63L116 64Q127 40 136 64L150 61L143 83Q140 104 163 145L162 173L175 218H139L147 202L129 172L104 206L105 224H70L75 210L108 154L121 124L99 133L71 121L73 111L99 115L119 94L92 103L69 89L73 81L96 89L115 83Z',
 )
 export class Workshop {
-  constructor(car) {
+  car: Car
+  doc: Document
+  data: Binary
+  scene: Scene
+  palette = new Map<string, Material>()
+  triangles = 0
+  parts = new Map<string, Part>()
+  root: Node
+  group: Node
+  pivot = 0
+  // Set by part(), which section() calls before anything is emitted.
+  channels!: Map<string, Channel>
+  constructor(car: Car) {
     this.car = car
     this.doc = new Document()
     this.doc.getRoot().getAsset().copyright =
       'Berlin Tram Archive © 2026 Christian Rotzoll · Original model: CC BY 4.0 https://creativecommons.org/licenses/by/4.0/ · https://tram.christianrotzoll.com/NOTICE.txt'
     this.data = this.doc.createBuffer()
     this.scene = this.doc.createScene(car.name)
-    this.palette = new Map()
-    this.triangles = 0
-    this.parts = new Map()
     this.root = this.doc
       .createNode(car.code + ' · ' + car.number)
       .setExtras({ body: car.length, sections: car.sections, width: car.width })
     this.scene.addChild(this.root)
     this.group = this.root
-    this.pivot = 0
   }
-  section(name, pivot) {
+  section(name: string, pivot: number) {
     this.group = this.doc.createNode(name).setTranslation([pivot, 0, 0])
     this.pivot = pivot
     this.root.addChild(this.group)
     this.part('Shell')
   }
-  part(name) {
+  part(name: string) {
     const key = this.group.getName() + '/' + name
     if (!this.parts.has(key)) this.parts.set(key, { name, group: this.group, channels: new Map() })
-    this.channels = this.parts.get(key).channels
+    this.channels = this.parts.get(key)!.channels
   }
-  material(key) {
+  material(key: string) {
     if (key === 'weave' && !this.palette.has(key)) {
       const c = createCanvas(256, 256),
         ctx = c.getContext('2d')
@@ -147,19 +183,19 @@ export class Workshop {
     if (!this.palette.has(key)) {
       if (!paint[key]) throw Error(`Missing ${key}`)
       const [color, r = 0.4, m = 0, a = 1, e = 0] = paint[key],
-        rgb = new T.Color(color).toArray()
+        rgb = new T.Color(color).toArray() as Vec3
       const mat = this.doc
         .createMaterial(key)
-        .setBaseColorFactor([...rgb, a])
+        .setBaseColorFactor([rgb[0], rgb[1], rgb[2], a])
         .setMetallicFactor(m)
         .setRoughnessFactor(r)
       if (a < 1) mat.setAlphaMode('BLEND').setDoubleSided(true)
-      if (e) mat.setEmissiveFactor(rgb.map((v) => Math.min(1, v * e)))
+      if (e) mat.setEmissiveFactor(rgb.map((v) => Math.min(1, v * e)) as Vec3)
       this.palette.set(key, mat)
     }
-    return this.palette.get(key)
+    return this.palette.get(key)!
   }
-  label(text, kind = 'fleet') {
+  label(text: string, kind = 'fleet') {
     const id = kind + ' ' + text
     if (this.palette.has(id)) return id
     const display = kind === 'display',
@@ -381,10 +417,10 @@ export class Workshop {
     return id
   }
   // Batch primitives per material within each independently editable assembly.
-  emit(key, g) {
+  emit(key: string, g: T.BufferGeometry) {
     const map = this.channels
     if (!map.has(key)) map.set(key, { pos: [], norm: [], faces: [], uv: [], mat: this.material(key) })
-    const { pos, norm, faces, uv, mat } = map.get(key),
+    const { pos, norm, faces, uv, mat } = map.get(key)!,
       base = pos.length / 3
     const p = g.attributes.position.array,
       n = g.attributes.normal.array
@@ -402,7 +438,17 @@ export class Workshop {
     if (g.index) for (const v of g.index.array) faces.push(v + base)
     else for (let i = 0; i < p.length / 3; i++) faces.push(i + base)
   }
-  box(key, x, y, z, l, w, h, r = 0, angles = null) {
+  box(
+    key: string,
+    x: number,
+    y: number,
+    z: number,
+    l: number,
+    w: number,
+    h: number,
+    r = 0,
+    angles: Vec3 | null = null,
+  ) {
     if (Math.min(l, w, h) < 0.00001) return
     let g
     if (r) {
@@ -411,24 +457,24 @@ export class Workshop {
         const shape = new RoundedBoxGeometry(l, w, h, 1, Math.min(r, 0.485 * Math.min(l, w, h)))
         rounds.set(id, mergeVertices(shape, 1e-6))
       }
-      g = rounds.get(id).clone()
+      g = rounds.get(id)!.clone()
     } else g = cube.clone().scale(l, w, h)
     if (angles) g.applyQuaternion(new T.Quaternion().setFromEuler(new T.Euler(...angles)))
     this.emit(key, g.translate(x, y, z))
   }
-  rod(key, a, b, r = 0.018, steps = 8, tip = r) {
+  rod(key: string, a: Vec3, b: Vec3, r = 0.018, steps = 8, tip = r) {
     const dir = V(b).sub(V(a)),
       length = dir.length()
     if (length < 0.00001) return
     if (!cyl.has(steps)) cyl.set(steps, mergeVertices(new T.CylinderGeometry(1, 1, 1, steps)))
     const g =
       r === tip
-        ? cyl.get(steps).clone().scale(r, length, r)
+        ? cyl.get(steps)!.clone().scale(r, length, r)
         : new T.CylinderGeometry(tip, r, length, steps)
     g.applyQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), dir.normalize()))
     this.emit(key, g.translate(...V(a).lerp(V(b), 0.5).toArray()))
   }
-  path(key, pts, r = 0.017, steps = 7) {
+  path(key: string, pts: Vec3[], r = 0.017, steps = 7) {
     // Transport each tube section along the curve. Neighbouring lengths
     // share a mitred ring, avoiding a pair of overlapping caps at every bend.
     const points = pts.map(V),
@@ -450,7 +496,7 @@ export class Workshop {
       const stretch = 1 / Math.max(0.5, mid.dot(next)) - 1
       side.applyQuaternion(new T.Quaternion().setFromUnitVectors(tangent, next))
       tangent = next
-      return (u) => {
+      return (u: number): Vec3 => {
         const a = u * Math.PI * 2
         const v = across
           .clone()
@@ -467,10 +513,10 @@ export class Workshop {
     this.cap(key, steps, pts[last], rows[last], false)
   }
   // Parametric patch with UVs; flip only the winding, never the printed text.
-  grid(key, nu, nv, point, flip = false) {
-    const pos = [],
-      uv = [],
-      faces = []
+  grid(key: string, nu: number, nv: number, point: Patch, flip = false) {
+    const pos: number[] = [],
+      uv: number[] = [],
+      faces: number[] = []
     for (let j = 0; j <= nv; j++)
       for (let i = 0; i <= nu; i++) {
         const u = i / nu,
@@ -493,9 +539,9 @@ export class Workshop {
     g.computeVertexNormals()
     this.emit(key, g)
   }
-  cap(key, count, centre, at, flip) {
-    const pos = [...centre],
-      idx = []
+  cap(key: string, count: number, centre: Vec3, at: (u: number) => Vec3, flip: boolean) {
+    const pos: number[] = [...centre],
+      idx: number[] = []
     for (let i = 0; i <= count; i++) {
       pos.push(...at(i / count))
       if (i) idx.push(0, flip ? i + 1 : i, flip ? i : i + 1)
@@ -506,22 +552,32 @@ export class Workshop {
     g.computeVertexNormals()
     this.emit(key, g)
   }
-  print(key, x, y, z, l, h) {
+  print(key: string, x: number, y: number, z: number, l: number, h: number) {
     const s = Math.sign(y)
     this.grid(key, 1, 1, (u, v) => [x - s * (u - 0.5) * l, y, z + (v - 0.5) * h])
   }
-  face(key, x, y, z, w, h) {
+  face(key: string, x: number, y: number, z: number, w: number, h: number) {
     this.grid(key, 1, 1, (u, v) => [x, y + Math.sign(x) * (u - 0.5) * w, z + (v - 0.5) * h])
   }
   // One sheet per pane. A solid alpha box would tint each window twice.
-  pane(key, x, y, z, w, h) {
+  pane(key: string, x: number, y: number, z: number, w: number, h: number) {
     this.grid(key, 1, 1, (u, v) => [x - Math.sign(y) * (u - 0.5) * w, y, z + (v - 0.5) * h])
   }
   // Hollow extruded rounded rectangle on a flank.
-  rim(key, x, y, z, w, h, band = 0.03, r = 0.04, d = 0.02) {
+  rim(
+    key: string,
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    band = 0.03,
+    r = 0.04,
+    d = 0.02,
+  ) {
     const s = Math.sign(y),
       n = 5
-    function ring(i, o, depth) {
+    function ring(i: number, o: number, depth: number): Vec3 {
       const corner = Math.floor(i / (n + 1)) % 4,
         a = (corner * Math.PI) / 2 + ((i % (n + 1)) * Math.PI) / (n * 2)
       return [
@@ -535,16 +591,16 @@ export class Workshop {
     this.grid(key, N, 1, (u, v) => ring(Math.round(u * N), 0, -d + v * d), s < 0)
     this.grid(key, N, 1, (u, v) => ring(Math.round(u * N), band, -d + v * d), s > 0)
   }
-  async save(path) {
+  async save(path: string) {
     ambient(this.parts, this.car.length)
     // Repeated doors, seats and running gear share index and normal data.
     // Reuse only byte-identical attributes; each assembly stays editable.
-    const attributes = new Map()
-    const attr = (type, array) => {
+    const attributes = new Map<string, Accessor>()
+    const attr = (type: 'SCALAR' | 'VEC2' | 'VEC3', array: TypedArray) => {
       const key = `${type}/${array.constructor.name}/${Buffer.from(array.buffer, array.byteOffset, array.byteLength).toString('base64')}`
       if (!attributes.has(key))
         attributes.set(key, this.doc.createAccessor().setType(type).setBuffer(this.data).setArray(array))
-      return attributes.get(key)
+      return attributes.get(key)!
     }
     for (const { group, name, channels } of this.parts.values()) {
       if (!channels.size) continue

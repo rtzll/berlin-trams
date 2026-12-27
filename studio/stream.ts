@@ -1,22 +1,22 @@
 // The editable GLBs have hundreds of primitives per car. For the viewer,
 // combine opaque parts in 12 m bays so off-camera bays can still be culled.
 // Glass retains its own bounds for Three's back-to-front transparency sort.
-import { NodeIO, VertexLayout } from '@gltf-transform/core'
+import { NodeIO, VertexLayout, type Primitive, type TypedArray } from '@gltf-transform/core'
 import { mkdir, stat, writeFile, rename } from 'node:fs/promises'
 import { gzip } from 'node:zlib'
 import { promisify } from 'node:util'
-import { filterGeometry } from '../src/model.js'
-import { cars } from '../src/fleet.js'
+import { filterGeometry } from '../src/model.ts'
+import { cars } from '../src/fleet.ts'
 
 const compress = promisify(gzip)
 const io = new NodeIO().setVertexLayout(VertexLayout.SEPARATE)
 
-async function batch(path) {
+async function batch(path: string) {
   const doc = await io.read(path)
   const root = doc.getRoot()
   const scene = root.listScenes()[0]
   const buffer = root.listBuffers()[0]
-  const groups = new Map()
+  const groups = new Map<Primitive | string, { part: Primitive; x: number }[]>()
   const accessors = root.listAccessors()
   const materials = root.listMaterials()
   for (const node of root.listNodes()) {
@@ -28,11 +28,11 @@ async function batch(path) {
     matrix[12] = 0
     if (matrix.some((n, i) => n !== (i % 5 === 0 ? 1 : 0))) throw Error('Unexpected mesh transform')
     for (const part of mesh.listPrimitives()) {
-      const mat = part.getMaterial()
+      const mat = part.getMaterial()!
       const key =
         mat.getAlphaMode() === 'BLEND' ? part : `${materials.indexOf(mat)}/${Math.round(x / 12)}`
       if (!groups.has(key)) groups.set(key, [])
-      groups.get(key).push({ part, x })
+      groups.get(key)!.push({ part, x })
     }
   }
   for (const node of root.listNodes()) node.dispose()
@@ -41,22 +41,23 @@ async function batch(path) {
   for (const parts of groups.values()) {
     const first = parts[0].part
     const target = doc.createPrimitive().setMaterial(first.getMaterial())
-    const count = parts.reduce((n, { part }) => n + part.getAttribute('POSITION').getCount(), 0)
-    const length = parts.reduce((n, { part }) => n + part.getIndices().getCount(), 0)
+    const count = parts.reduce((n, { part }) => n + part.getAttribute('POSITION')!.getCount(), 0)
+    const length = parts.reduce((n, { part }) => n + part.getIndices()!.getCount(), 0)
     const indices = count < 65535 ? new Uint16Array(length) : new Uint32Array(length)
     let base = 0,
       offset = 0
     for (const { part } of parts) {
-      for (const index of part.getIndices().getArray()) indices[offset++] = base + index
-      base += part.getAttribute('POSITION').getCount()
+      for (const index of part.getIndices()!.getArray()!) indices[offset++] = base + index
+      base += part.getAttribute('POSITION')!.getCount()
     }
     target.setIndices(doc.createAccessor().setBuffer(buffer).setType('SCALAR').setArray(indices))
     for (const name of first.listSemantics()) {
-      const src = first.getAttribute(name)
-      const values = new (src.getArray().constructor)(count * src.getElementSize())
+      const src = first.getAttribute(name)!
+      const Values = src.getArray()!.constructor as new (length: number) => TypedArray
+      const values = new Values(count * src.getElementSize())
       let start = 0
       for (const { part, x } of parts) {
-        const attr = part.getAttribute(name).getArray()
+        const attr = part.getAttribute(name)!.getArray()!
         values.set(attr, start)
         if (name === 'POSITION') for (let i = 0; i < attr.length; i += 3) values[start + i] += x
         start += attr.length
@@ -78,8 +79,8 @@ async function batch(path) {
 export async function packFleet(fleet = cars) {
   await mkdir('public/streams', { recursive: true })
   const revision = Math.max(
-    (await stat('studio/stream.js')).mtimeMs,
-    (await stat('src/model.js')).mtimeMs,
+    (await stat('studio/stream.ts')).mtimeMs,
+    (await stat('src/model.ts')).mtimeMs,
   )
   for (const { id } of fleet) {
     const src = `public/models/${id}.glb`

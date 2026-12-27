@@ -4,12 +4,22 @@
 // the JSON, padding and embedded images intact. No quantization.
 const glb = 0x46546c67
 const tram = 0x314d5254 // TRM1
-export function filterGeometry(bytes, decode) {
+interface Accessor {
+  bufferView: number
+  byteOffset?: number
+  componentType: 5121 | 5123 | 5125 | 5126
+  count: number
+  type: 'SCALAR' | 'VEC2' | 'VEC3'
+}
+export function filterGeometry(bytes: Uint8Array, decode: boolean): Uint8Array<ArrayBuffer> {
   const header = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   if (header.getUint32(0, true) !== (decode ? tram : glb) || header.getUint32(8, true) !== bytes.length)
     throw Error('Unexpected model stream')
   const end = 20 + header.getUint32(12, true)
-  const { accessors, bufferViews } = JSON.parse(new TextDecoder().decode(bytes.subarray(20, end)))
+  const { accessors, bufferViews } = JSON.parse(new TextDecoder().decode(bytes.subarray(20, end))) as {
+    accessors: Accessor[]
+    bufferViews: { byteOffset?: number; byteStride?: number }[]
+  }
   const out = new Uint8Array(bytes)
   new DataView(out.buffer).setUint32(0, decode ? glb : tram, true)
   for (const a of accessors) {
@@ -40,12 +50,12 @@ export function filterGeometry(bytes, decode) {
 
 // Start the first transfer alongside the renderer import. A cancelled
 // selection must never start a second request for the full-size download.
-export async function fetchModel(id, signal) {
+export async function fetchModel(id: string, signal?: AbortSignal): Promise<ArrayBuffer> {
   if (typeof DecompressionStream !== 'undefined') {
     try {
       const response = await fetch(`./streams/${id}.bin`, { signal })
       if (response.ok) {
-        const bytes = response.body.pipeThrough(new DecompressionStream('gzip'))
+        const bytes = response.body!.pipeThrough(new DecompressionStream('gzip'))
         const data = await new Response(bytes).arrayBuffer()
         return filterGeometry(new Uint8Array(data), true).buffer
       }

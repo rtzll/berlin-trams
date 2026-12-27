@@ -1,9 +1,9 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { cars } from '../src/fleet.js'
-import { layout } from './layout.js'
-import { prepareFleet } from './build.js'
+import { cars } from '../src/fleet.ts'
+import { layout } from './layout.ts'
+import { prepareFleet } from './build.ts'
 
 const [session, output = 'blender/Berlin Tram Archive.blend', ...ids] = process.argv.slice(2)
 if (!session) throw Error('Specify an empty Baku session name.')
@@ -34,7 +34,7 @@ const result = spawnSync(
     '--session',
     session,
     'script',
-    'studio/depot.js',
+    'studio/depot.ts',
     '--root',
     root,
     '--timeout_ms',
