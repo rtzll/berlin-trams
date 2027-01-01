@@ -1,5 +1,6 @@
 {
   "semi": false,
   "singleQuote": true,
-  "printWidth": 105
+  "printWidth": 105,
+  "sortImports": false
 }
