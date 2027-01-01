@@ -269,7 +269,7 @@ let browser
 try {
   browser = await chromium.launch({
     channel: 'chrome',
-    args: process.env.CI ? ['--enable-unsafe-swiftshader'] : [],
+    args: ['--mute-audio', ...(process.env.CI ? ['--enable-unsafe-swiftshader'] : [])],
   })
   const p = await browser.newPage({ viewport: { width: 1366, height: 810 }, reducedMotion: 'reduce' })
   // frame() reads the canvas after it has been composited.
