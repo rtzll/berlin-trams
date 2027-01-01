@@ -26,15 +26,18 @@
     "three": "0.188.0"
   },
   "devDependencies": {
+    "@anomaly/tear": "0.4.0",
     "@gltf-transform/core": "^4.5.1",
     "@napi-rs/canvas": "^1.2.1",
     "@types/node": "^26.6.12",
     "@types/three": "0.188.0",
-    "cf": "1.2.0",
+    "cf": "1.4.0",
     "gltf-validator": "^2.0.0-dev.3.10",
     "playwright": "^1.66.1",
-    "prettier": "^3.10.3",
-    "typescript": "^7.1.2",
+    "oxfmt": "0.85.0",
+    "oxlint": "1.100.0",
+    "oxlint-tsgolint": "7.1.2000",
+    "typescript": "7.1.2",
     "vite": "^8.4.6"
   },
   "overrides": {
