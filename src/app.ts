@@ -255,14 +255,14 @@ async function select(c: Car, { reset = false, home = false } = {}) {
 
 function switchBy(dir: number) {
   if (list.length === 1) return
-  select(list[(list.indexOf(car) + dir + list.length) % list.length])
+  void select(list[(list.indexOf(car) + dir + list.length) % list.length])
 }
 const updatePicker = setupPicker($<HTMLButtonElement>('#filter'), (which) => {
   if (which === filter) return
   filter = which
   list = selection(filter)
   strip()
-  select(list.includes(car) ? car : list[0])
+  void select(list.includes(car) ? car : list[0])
 })
 $('#prev').onclick = () => switchBy(-1)
 $('#next').onclick = () => switchBy(1)
@@ -270,7 +270,7 @@ rail.addEventListener('click', (e) => {
   const target = (e.target as Element).closest<HTMLElement>('[data-car]')
   if (target) {
     const next = list.find((c) => c.id === target.dataset.car)!
-    select(next, { reset: car === next })
+    void select(next, { reset: car === next })
   }
 })
 rail.addEventListener(
@@ -313,7 +313,7 @@ function openLink() {
   filter = link.filter
   list = selection(filter)
   strip()
-  select(link.car || list[0], { home: !link.car })
+  void select(link.car || list[0], { home: !link.car })
 }
 window.addEventListener('resize', highlight)
 // Back and Forward can cross an upgraded legacy fragment with no hash left.

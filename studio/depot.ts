@@ -216,5 +216,5 @@ for (const [i, image] of Array.from(D.images).entries()) {
   }
 }
 if (save) out.saved = await ba.session.save({ path: save, compress: true })
-// The last expression is the script result.
+// oxlint-disable-next-line no-unused-expressions -- Baku returns the final expression.
 out

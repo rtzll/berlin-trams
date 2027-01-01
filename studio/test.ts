@@ -279,6 +279,7 @@ try {
       type: string,
       options?: object,
     ) => RenderingContext | null
+    // oxlint-disable-next-line typescript/unbound-method -- .call below supplies the canvas.
     const getContext = HTMLCanvasElement.prototype.getContext as GetContext
     HTMLCanvasElement.prototype.getContext = function (
       this: HTMLCanvasElement,
