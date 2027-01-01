@@ -17,7 +17,8 @@
     "previews": "node studio/preview.ts",
     "inspect": "node studio/inspect.ts",
     "demo": "node studio/demo.ts",
-    "test": "node studio/test.ts",
+    "simulate": "node studio/navigation.sim.ts",
+    "test": "npm run simulate && node studio/test.ts",
     "format": "oxfmt 'src/**/*.ts' 'studio/**/*.ts' vite.config.ts cloudflare.config.ts",
     "lint": "oxlint --type-aware --deny-warnings src studio vite.config.ts && oxlint --type-aware --deny-warnings --tsconfig tsconfig.cloudflare.json cloudflare.config.ts",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.cloudflare.json"
