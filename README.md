@@ -46,11 +46,11 @@ For a single vehicle, download the **3D model (.glb)** from its name in the view
 
 ## Run locally
 
-Use Node.js 26 and npm. The first run builds the 18 editable GLBs and smaller viewer files from source. Later runs reuse them.
+Use Node.js 26, npm and [just](https://just.systems/). Install Google Chrome for the Playwright checks and capture tools. The first run builds the 18 editable GLBs and smaller viewer files from source. Later runs reuse them.
 
 ```sh
-npm ci
-npm run dev
+just setup
+just run
 ```
 
 Open the URL Vite prints. The models, routes, typeface and icons are served locally. The Three.js viewer needs WebGL 2 and falls back to a still preview if 3D is unavailable.
@@ -60,10 +60,16 @@ Open the URL Vite prints. The models, routes, typeface and icons are served loca
 | `npm run models -- f8z`        | Rebuild one editable GLB and its viewer file. Omit the ID to rebuild the fleet.                         |
 | `npm run previews -- f8z`      | Refresh the thumbnail and both loading previews in Chrome.                                              |
 | `npm run inspect -- proof f8z` | Render five detail views for comparison in `.study/proof/`.                                             |
-| `npm run typecheck`            | Check the TypeScript in `src/` and `studio/`.                                                           |
-| `npm test`                     | Validate both model formats, check rendering budgets and exercise the viewer in Chrome with Playwright. |
-| `npm run build`                | Build the static site in `dist/`. Run `npm run preview` to serve it locally.                            |
+| `just fmt`                     | Apply Oxfmt to TypeScript in `src/`, `studio/` and the Vite and Cloudflare configs.                     |
+| `just lint`                    | Run type-aware Oxlint.                                                                                  |
+| `npm run typecheck`            | Check source, tools, tests and Vite in strict mode, then check `cloudflare.config.ts` with Worker globals. |
+| `just test`                    | Simulate navigation, validate both model formats, check rendering budgets and exercise the viewer in muted Chrome. |
+| `just build`                   | Build the static site in `dist/`. Run `npm run preview` to serve it locally.                            |
+| `just check`                   | Verify formatting without editing, lint, type-check, build and run the regular tests, as CI does.       |
+| `just stress 42`               | Run 10,000 Tear navigation sequences. Change the seed to explore a different set.                       |
 | `npm run demo`                 | Capture the M4 comparison in Chrome and encode the GIF and MP4 with FFmpeg and Gifsicle.                |
+
+The regular tests include 250 Tear sequences with seed 42. They follow shared links, change filters, move between trams and restore earlier addresses. If a sequence fails, use the printed `PBT_REPLAY` command to repeat the minimized case.
 
 The model generator writes to `public/models/` and `public/streams/`. Save hand edits elsewhere. Lettering uses Inter where Arial, Helvetica or Georgia are unavailable. Each viewer file groups opaque parts by finish, keeps glass separate for sorting and uses lossless compression. The browser requests one vehicle at a time and keeps up to three decoded models in memory.
 
@@ -88,13 +94,13 @@ Cloudflare Workers Builds watches `main` on GitHub. Each push runs `npm run buil
 
 The build generates one 1280 × 640 social image per tram from the large loading previews. Each tram and its comparison page include the preview metadata in the HTML, so link previews work without JavaScript. The homepage and review index keep the archive cover.
 
-To host a fork, change the Worker name and domain in [cloudflare.config.ts](cloudflare.config.ts) and update the site URLs in the HTML, documentation, [notices](public/NOTICE.txt) and [model attribution](studio/mesh.ts). Run `npm run build` and `npm run deploy -- --dry-run` to check the deployment locally.
+To host a fork, change the Worker name and domain in [cloudflare.config.ts](cloudflare.config.ts) and update the site URLs in the HTML, documentation, [notices](public/NOTICE.txt) and [model attribution](studio/mesh.ts). Run `just dry-run` to build and check the deployment locally without publishing.
 
 ## Contribute
 
 Found a missing panel or a stop in the wrong order? Include the vehicle ID, year and a link to a drawing, photograph or timetable. Mark estimates as such and link to third-party material at its source.
 
-The [catalogue](src/fleet.ts) and [stop lists](src/routes.ts) drive the picker and line badges. For geometry, start with [dimensions](studio/layout.ts), [bodywork](studio/body.ts) or [cabs](studio/cab.ts). Regenerate affected previews and run `npm test` before submitting a change.
+The [catalogue](src/fleet.ts) and [stop lists](src/routes.ts) drive the picker and line badges. For geometry, start with [dimensions](studio/layout.ts), [bodywork](studio/body.ts) or [cabs](studio/cab.ts). Regenerate affected previews and run `just check` before submitting a change.
 
 ## License
 
