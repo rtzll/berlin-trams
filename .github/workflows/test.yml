@@ -23,6 +23,4 @@ jobs:
         with:
           node-version-file: .node-version
       - run: npm ci
-      - run: npm run typecheck
-      - run: npm run build
-      - run: npm test
+      - run: npm run check
